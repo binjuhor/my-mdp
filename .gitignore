@@ -1,0 +1,13 @@
+# Runtime data: keep the folders, ignore their files
+/mpd-data/**
+/music/**
+/mympd-cache/**
+/mympd-data/**
+/playlists/**
+!/**/
+!.gitkeep
+
+# nct-proxy: keep source, ignore secrets and generated files
+/nct-proxy/token.txt
+__pycache__/
+*.bak
