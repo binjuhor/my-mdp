@@ -1,11 +1,13 @@
 # my-mdp
 
-Homelab music player: MPD plays through the host's sound card, and is controlled from the browser with myMPD. Can also play YouTube and NhacCuaTui (NCT) links.
+Homelab music player: MPD plays through the host's sound card, and is controlled from the browser with myMPD. Can also play YouTube and NhacCuaTui (NCT) links. Users must log in.
 
 | Service | Purpose | Port |
 |---|---|---|
 | `mpd` | Plays audio through ALSA (`/dev/snd`) | internal `6600` |
-| `mympd` | Web UI, with `yt-dlp` and `ffmpeg` added | `8085` on the host |
+| `gateway` | nginx; blocks every request without a login session | `8085` on the host |
+| `auth` | Login page and user accounts | internal `5001` |
+| `mympd` | Web UI, with `yt-dlp` and `ffmpeg` added | internal `8080` |
 | `nct-proxy` | Resolves NCT links to audio streams | internal `5000` |
 
 ## Install
@@ -31,10 +33,10 @@ getent group audio        # note the group ID, e.g. audio:x:29:
 
 ### 3. Set folder permissions
 
-myMPD runs as UID 1000 and must be able to write to these folders:
+myMPD and the login service run as UID 1000 and must be able to write to these folders:
 
 ```bash
-sudo chown -R 1000:1000 mympd-data mympd-cache music
+sudo chown -R 1000:1000 auth-data mympd-data mympd-cache music
 ```
 
 ### 4. Add the NCT token (only for NCT)
@@ -48,14 +50,22 @@ chmod 600 nct-proxy/token.txt
 
 The file is gitignored. Never commit it.
 
-### 5. Start
+### 5. Create a user
+
+```bash
+docker compose run --rm auth python auth.py add <username>
+```
+
+It asks for a password of at least 10 characters.
+
+### 6. Start
 
 ```bash
 docker compose up -d --build
-docker compose ps         # all three should be "Up"
+docker compose ps         # all five should be "Up"
 ```
 
-### 6. Install the myMPD scripts
+### 7. Install the myMPD scripts
 
 Run this after the first start, once myMPD has created its folders:
 
@@ -64,9 +74,9 @@ sudo install -o 1000 -g 1000 -m 600 mympd-scripts/*.lua mympd-data/scripts/
 docker compose restart mympd
 ```
 
-### 7. Check it works
+### 8. Check it works
 
-1. Open `http://<server-ip>:8085`.
+1. Open `http://<server-ip>:8085` and log in.
 2. Run `PlayYouTube` from the scripts menu with a YouTube link. You should hear it on the speakers.
 3. Run `PlayNCT` with an NCT song or playlist link.
 
@@ -93,21 +103,33 @@ After editing a script in the myMPD UI, copy it back so that it is tracked:
 sudo cat mympd-data/scripts/PlayNCT.lua > mympd-scripts/PlayNCT.lua
 ```
 
+## Users
+
+```bash
+docker compose exec auth python auth.py list
+docker compose exec auth python auth.py add <username>       # add, or change the password
+docker compose exec auth python auth.py remove <username>
+```
+
+Changes apply immediately. Changing a password or removing a user also ends their sessions. Sessions last 30 days (`SESSION_DAYS` in `compose.yml`). **Log out** is at the bottom of the myMPD menu.
+
+All users have the same access, including myMPD settings and scripts.
+
 ## Back up and move to another machine
 
-Git does not include music, playlists, myMPD settings or the NCT token. To keep them:
+Git does not include music, playlists, myMPD settings, user accounts or the NCT token. To keep them:
 
 ```bash
 # Old machine
 docker compose stop
-sudo tar czf ../my-mdp-backup.tar.gz music playlists mpd-data mympd-data nct-proxy/token.txt
+sudo tar czf ../my-mdp-backup.tar.gz music playlists auth-data mpd-data mympd-data nct-proxy/token.txt
 docker compose start
 
 # New machine: after install step 1, from inside my-mdp
 sudo tar xzf /path/to/my-mdp-backup.tar.gz
 ```
 
-Then do steps 2, 3 and 5. The token and scripts are in the backup, so skip steps 4 and 6. The archive contains the token, so keep it private.
+Then do steps 2, 3 and 6. The token, users and scripts are in the backup, so skip steps 4, 5 and 7. The archive contains the token and password hashes, so keep it private.
 
 ## Troubleshooting
 
@@ -118,9 +140,13 @@ Then do steps 2, 3 and 5. The token and scripts are in the backup, so skip steps
 | myMPD reports permission errors | Repeat step 3, then restart `mympd`. |
 | YouTube downloads fail | `yt-dlp` is probably outdated. Rebuild `mympd` as shown above. |
 | NCT returns 404 | The token may have expired, or the link is unavailable. Replace `token.txt`, restart `nct-proxy` and check its logs. |
+| Login says 429 | Too many attempts. Wait a minute and try again. |
+| Every page returns 500 | The login service is down. Check `docker compose logs auth`; if it reports a permission error, repeat step 3. |
 | `nct-proxy` takes a while to start, or fails offline | It installs its Python packages when it starts, so it needs internet access. |
 | `Failed to create Avahi client` in the `mpd` logs | Harmless. Only network auto-discovery is affected. |
 
 ## Security
 
-The web UI has no login by default. Keep port `8085` on the local network, and do not expose it to the internet.
+- Only add people you trust: any user can create myMPD scripts, which run commands inside the `mympd` container.
+- Use HTTPS for access from outside the local network. Point the HTTPS proxy at port `8085`, and have it set `X-Real-IP` and `X-Forwarded-Proto`. Plain `http://<server-ip>:8085` sends passwords unencrypted.
+- Do not publish the ports of `mympd`, `mpd` or `nct-proxy`. They have no login of their own.

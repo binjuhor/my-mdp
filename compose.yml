@@ -19,8 +19,6 @@ services:
     build: .
     container_name: mympd
     restart: unless-stopped
-    ports:
-      - "8085:8080"
     environment:
       - TZ=Asia/Ho_Chi_Minh
       - MYMPD_SSL=false
@@ -45,6 +43,38 @@ services:
       - X_NCT_TOKEN=
       - NCT_API_URL=https://nct.vn
     command: sh -c "pip install --no-cache-dir fastapi uvicorn httpx && uvicorn main:app --host 0.0.0.0 --port 5000"
+    networks:
+      - music-net
+
+  auth:
+    image: python:3.11-slim
+    container_name: mympd-auth
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /app
+    init: true
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - SESSION_DAYS=30
+    volumes:
+      - ./auth:/app:ro
+      - ./auth-data:/data
+    command: python auth.py serve
+    networks:
+      - music-net
+
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: mympd-gateway
+    restart: unless-stopped
+    depends_on:
+      - auth
+      - mympd
+    ports:
+      - "8085:8080"
+    volumes:
+      - ./gateway/conf.d:/etc/nginx/conf.d:ro
+      - ./gateway/static:/srv/gateway:ro
     networks:
       - music-net
 
