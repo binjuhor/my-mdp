@@ -31,6 +31,19 @@ def is_nct_url(url: str) -> bool:
         host == domain or host.endswith("." + domain) for domain in ("nhaccuatui.com", "nct.vn")
     )
 
+async def refuse_other_sites(request: httpx.Request) -> None:
+    if request.url.scheme != "https" or not is_nct_url(str(request.url)):
+        raise httpx.RequestError(f"Refusing to leave NCT for {request.url.host}", request=request)
+
+def nct_client() -> httpx.AsyncClient:
+    # The hook also runs for each redirect, where httpx would keep sending the token.
+    return httpx.AsyncClient(
+        headers=WEB_HEADERS, follow_redirects=True, timeout=15.0, event_hooks={"request": [refuse_other_sites]}
+    )
+
+def to_https(url: str) -> str:
+    return re.sub(r"^http:", "https:", url.strip(), flags=re.IGNORECASE)
+
 def extract_key(url: str) -> str:
     url = url.strip().rstrip("/")
     m_html = re.search(r"\.([a-zA-Z0-9]{10,15})\.html", url)
@@ -46,9 +59,9 @@ async def resolve_stream_url(song_url: str) -> str:
         f"https://www.nct.vn/song/{key}",
     ]
     if is_nct_url(song_url) and "/song/" in song_url:
-        pages.insert(0, song_url)
+        pages.insert(0, to_https(song_url))
 
-    async with httpx.AsyncClient(headers=WEB_HEADERS, verify=False, follow_redirects=True, timeout=15.0) as client:
+    async with nct_client() as client:
         for page_url in pages:
             try:
                 resp = await client.get(page_url)
@@ -142,14 +155,14 @@ async def check_song(url: str = Query(...)):
 async def get_playlist_tracks(url: str = Query(...)):
     key = extract_key(url)
     song_keys = []
-    pages = [url] if is_nct_url(url) else []
+    pages = [to_https(url)] if is_nct_url(url) else []
     pages.extend([
         f"https://www.nhaccuatui.com/playlist/{key}",
         f"https://www.nct.vn/playlist/{key}",
         f"https://www.nct.vn/me/create/{key}",
     ])
 
-    async with httpx.AsyncClient(headers=WEB_HEADERS, verify=False, follow_redirects=True, timeout=15.0) as client:
+    async with nct_client() as client:
         for page_url in pages:
             try:
                 resp = await client.get(page_url)
