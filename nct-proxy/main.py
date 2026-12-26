@@ -1,7 +1,8 @@
 import os
 import re
+import time
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 app = FastAPI()
@@ -56,27 +57,68 @@ async def resolve_stream_url(song_url: str) -> str:
 
     raise HTTPException(status_code=404, detail=f"Không tìm thấy luồng nhạc cho {key}")
 
+# MPD opens a new request on every seek; caching avoids re-scraping the song page each time.
+URL_CACHE_TTL = 600
+URL_CACHE_MAX = 256
+_url_cache: dict[str, tuple[float, str]] = {}
+
+async def get_stream_url(song_url: str) -> tuple[str, bool]:
+    """Return (stream URL, whether it came from the cache)."""
+    key = extract_key(song_url)
+    cached = _url_cache.get(key)
+    if cached and cached[0] > time.monotonic():
+        return cached[1], True
+    stream_url = await resolve_stream_url(song_url)
+    _url_cache.pop(key, None)
+    if len(_url_cache) >= URL_CACHE_MAX:
+        _url_cache.pop(next(iter(_url_cache)))
+    _url_cache[key] = (time.monotonic() + URL_CACHE_TTL, stream_url)
+    return stream_url, False
+
+# Without these headers MPD treats the stream as "Not seekable".
+PASS_HEADERS = ("content-length", "content-range", "accept-ranges")
+
 @app.get("/stream")
-async def stream_nct(url: str = Query(...)):
-    stream_url = await resolve_stream_url(url)
-    stream_client = httpx.AsyncClient(
-        headers={"User-Agent": WEB_HEADERS["User-Agent"], "Referer": "https://www.nhaccuatui.com/"},
-        follow_redirects=True,
-        timeout=None
-    )
-    req = stream_client.build_request("GET", stream_url)
-    r = await stream_client.send(req, stream=True)
+async def stream_nct(request: Request, url: str = Query(...)):
+    headers = {
+        "User-Agent": WEB_HEADERS["User-Agent"],
+        "Referer": "https://www.nhaccuatui.com/",
+        "Accept-Encoding": "identity",  # keep Content-Length and byte offsets accurate
+    }
+    if range_header := request.headers.get("range"):
+        headers["Range"] = range_header
+
+    stream_url, from_cache = await get_stream_url(url)
+    client = httpx.AsyncClient(follow_redirects=True, timeout=None)
+    try:
+        r = await client.send(client.build_request("GET", stream_url, headers=headers), stream=True)
+        if from_cache and r.status_code in (401, 403, 404, 410):
+            # The cached CDN link has expired: resolve a fresh one and retry once.
+            await r.aclose()
+            _url_cache.pop(extract_key(url), None)
+            stream_url, _ = await get_stream_url(url)
+            r = await client.send(client.build_request("GET", stream_url, headers=headers), stream=True)
+    except httpx.HTTPError as e:
+        await client.aclose()
+        raise HTTPException(status_code=502, detail=f"Upstream error: {e}")
+    except BaseException:
+        await client.aclose()
+        raise
 
     async def iter_audio():
         try:
-            async for chunk in r.aiter_bytes(chunk_size=65536):
+            async for chunk in r.aiter_raw(65536):
                 yield chunk
         finally:
             await r.aclose()
-            await stream_client.aclose()
+            await client.aclose()
 
-    media_type = "audio/flac" if ".flac" in stream_url else "audio/mpeg"
-    return StreamingResponse(iter_audio(), media_type=media_type)
+    return StreamingResponse(
+        iter_audio(),
+        status_code=r.status_code,
+        media_type="audio/flac" if ".flac" in stream_url else "audio/mpeg",
+        headers={k: r.headers[k] for k in PASS_HEADERS if k in r.headers},
+    )
 
 @app.get("/tracks")
 async def get_playlist_tracks(url: str = Query(...)):
