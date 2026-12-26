@@ -110,7 +110,11 @@ The app is a separate repository, included as the submodule `web/`. After pullin
 ```bash
 git submodule update --init
 docker compose up -d --build
+sudo install -o 1000 -g 1000 -m 600 mympd-scripts/*.lua mympd-data/scripts/   # replaces edits made in the myMPD UI
+docker compose restart mympd nct-proxy
 ```
+
+Favourites are an ordinary playlist named `Favourites`, so they also appear in classic myMPD. The **Albums**, **Artists** and **Genres** tabs only show files that have those tags.
 
 Develop with live reload, using the running stack as the backend. Log in at `http://localhost:8085` first, then open `http://localhost:5173/app/`:
 

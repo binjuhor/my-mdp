@@ -1,9 +1,10 @@
 ---
 phase: 4
-title: "Library"
-status: pending
+title: Library
+status: completed
 priority: P2
-dependencies: [3]
+dependencies:
+  - 3
 ---
 
 # Phase 4: Library
@@ -22,7 +23,7 @@ Search, browsing, playlists, favourites and last played.
 | Queue songs | `QUEUE_APPEND_URIS` | `uris`, `play` |
 | Queue / replace with playlist | `QUEUE_APPEND_PLAYLISTS`, `QUEUE_REPLACE_PLAYLISTS` | `plists`, `play` |
 | Add to playlist | `PLAYLIST_CONTENT_APPEND_URIS` | `uris`, `plist` |
-| Favourite | `LIKE` | `uri`, `like`, `type` |
+| Favourite | `PLAYLIST_CONTENT_APPEND_URIS`, `PLAYLIST_CONTENT_RM_POSITIONS` | `plist`, `uris` / `positions` |
 
 ## Related code files
 
@@ -35,20 +36,20 @@ Search, browsing, playlists, favourites and last played.
 3. Debounce typing and discard outdated responses.
 4. `totalEntities` can be `-1`, so page until a short page is returned instead of relying on a total.
 5. Playlists: list, open, play, queue, create, add songs, remove songs. Confirm before deleting.
-6. Favourites: first change the sticker host from `mdp` to `mpd` in myMPD's settings, then confirm that `featStickers` becomes `true`. Hide the button when it is `false`.
-7. Confirm the `LIKE` and `RATING` values and how to list liked songs before building the favourites page.
+6. Favourites: an ordinary MPD playlist named `Favourites`. Tested: `LIKE` returns `ok` for streams, but they never appear in a list of liked songs. The sticker setting stays unchanged.
+7. Remove playlist songs by position only after checking that the position still holds that song.
 8. Browse albums, artists and genres (`DATABASE_ALBUM_LIST`, `DATABASE_ALBUM_DETAIL`, `DATABASE_TAG_LIST`) and folders (`DATABASE_FILESYSTEM_LIST`). Test with properly tagged music; the current files have no tags.
 9. Last played (`LAST_PLAYED_LIST`).
 
 ## Success criteria
 
-- [ ] An existing untagged YouTube file can be found by filename
-- [ ] Searching for `'`, `"`, `\` and Vietnamese text causes no errors
-- [ ] Playlist changes also appear in the old UI
-- [ ] Favourites survive a restart
-- [ ] The UI works with stickers disabled
+- [x] An existing untagged YouTube file can be found by filename
+- [x] Searching for `'`, `"`, `\` and Vietnamese text causes no errors
+- [x] Playlist changes also appear in the old UI
+- [x] Favourites survive a restart
+- [x] The UI works with stickers disabled
 
 ## Risks
 
-- **NCT songs are not in MPD's database**, so search can't find them, and stickers may not work on stream URLs. Test early. If they don't work, limit favourites to local files; NCT search is a later project.
-- **The sticker setting is live configuration.** Record the old value before changing it.
+- **NCT songs are not in MPD's database**, so search can't find them. NCT search is a later project.
+- **Open:** playlists store only the address of an NCT song, so unplayed ones all show the same name.
