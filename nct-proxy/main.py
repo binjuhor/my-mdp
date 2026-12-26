@@ -2,6 +2,7 @@ import os
 import re
 import time
 import httpx
+from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
@@ -19,6 +20,17 @@ WEB_HEADERS = {
     "X-NCT-Token": X_NCT_TOKEN,
 }
 
+def is_nct_url(url: str) -> bool:
+    # Requests carry the NCT token, so they must never go to another site.
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and any(
+        host == domain or host.endswith("." + domain) for domain in ("nhaccuatui.com", "nct.vn")
+    )
+
 def extract_key(url: str) -> str:
     url = url.strip().rstrip("/")
     m_html = re.search(r"\.([a-zA-Z0-9]{10,15})\.html", url)
@@ -33,7 +45,7 @@ async def resolve_stream_url(song_url: str) -> str:
         f"https://www.nhaccuatui.com/song/{key}",
         f"https://www.nct.vn/song/{key}",
     ]
-    if song_url.startswith("http") and "/song/" in song_url:
+    if is_nct_url(song_url) and "/song/" in song_url:
         pages.insert(0, song_url)
 
     async with httpx.AsyncClient(headers=WEB_HEADERS, verify=False, follow_redirects=True, timeout=15.0) as client:
@@ -120,11 +132,17 @@ async def stream_nct(request: Request, url: str = Query(...)):
         headers={k: r.headers[k] for k in PASS_HEADERS if k in r.headers},
     )
 
+@app.get("/resolve")
+async def check_song(url: str = Query(...)):
+    """Check that a song can be streamed (404 if not), before it is added to the queue."""
+    await get_stream_url(url)
+    return {"ok": True}
+
 @app.get("/tracks")
 async def get_playlist_tracks(url: str = Query(...)):
     key = extract_key(url)
     song_keys = []
-    pages = [url] if url.startswith("http") else []
+    pages = [url] if is_nct_url(url) else []
     pages.extend([
         f"https://www.nhaccuatui.com/playlist/{key}",
         f"https://www.nct.vn/playlist/{key}",

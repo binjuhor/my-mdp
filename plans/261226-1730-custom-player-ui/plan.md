@@ -34,7 +34,7 @@ Browser -> gateway (nginx + auth)
 |-------|------|--------|
 | 1 | [Foundation](./phase-01-foundation.md) | Completed |
 | 2 | [Player and queue](./phase-02-player-and-queue.md) | Completed |
-| 3 | [Add music by link](./phase-03-add-music-by-link.md) | Pending |
+| 3 | [Add music by link](./phase-03-add-music-by-link.md) | Completed |
 | 4 | [Library](./phase-04-library.md) | Pending |
 | 5 | [Scripts and home](./phase-05-scripts-and-home.md) | Pending |
 | 6 | [Feature parity](./phase-06-feature-parity.md) | Pending |
@@ -100,7 +100,7 @@ Based on the API methods used by the myMPD 27.0.0 UI.
 |---|---|---|---|
 | 1 | Shell injection in `PlayYouTube.lua` | The link goes into a double-quoted shell string, so `$(...)` runs in the `mympd` container | Completed |
 | 2 | Favourites are unavailable | Sticker host is set to `mdp` (typo for `mpd`); myMPD logs "Failed to resolve host name" | Completed |
-| 3 | YouTube tracks have no title, artist or cover | Files are saved untagged, so titles read `stvWuowo1dU.m4a` | 3 |
+| 3 | YouTube tracks have no title, artist or cover | Files are saved untagged, so titles read `stvWuowo1dU.m4a` | Completed |
 | 4 | Tag search finds nothing for those files | `any contains` returned 0 results; `filename contains` matched | 3, 4 |
 
 ## Acceptance criteria

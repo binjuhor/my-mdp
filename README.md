@@ -77,16 +77,16 @@ docker compose restart mympd
 ### 8. Check it works
 
 1. Open `http://<server-ip>:8085` and log in. HomeJuke is at `http://<server-ip>:8085/app/`.
-2. Run `PlayYouTube` from the scripts menu with a YouTube link. You should hear it on the speakers.
-3. Run `PlayNCT` with an NCT song or playlist link.
+2. Paste a YouTube link in HomeJuke and select **Play now**. You should hear it on the speakers.
+3. Do the same with an NCT song or playlist link.
 
-Optionally, add both scripts to the myMPD home screen as shortcuts.
+In classic myMPD, run the `PlayYouTube` and `PlayNCT` scripts instead. HomeJuke uses the same scripts, so it needs step 7 too.
 
 ## Everyday use
 
 - **Local music:** copy files into `music/`, then update the database in myMPD.
-- **YouTube:** `PlayYouTube` downloads the audio to `music/youtube/` and keeps it there. Delete old files to free up space.
-- **NCT:** `PlayNCT` streams without saving. It accepts song, `/playlist/` and `/me/create/` links.
+- **YouTube:** single videos are downloaded to `music/youtube/` with their title, artist and cover, and kept there. Delete old files to free up space.
+- **NCT:** streams without saving. It accepts song, `/playlist/` and `/me/create/` links.
 
 ```bash
 docker compose logs -f mympd                             # follow logs

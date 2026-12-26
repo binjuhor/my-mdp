@@ -1,9 +1,10 @@
 ---
 phase: 3
-title: "Add music by link"
-status: pending
+title: Add music by link
+status: completed
 priority: P1
-dependencies: [2]
+dependencies:
+  - 2
 ---
 
 # Phase 3: Add music by link
@@ -34,11 +35,11 @@ Existing untagged YouTube files stay as they are; re-tagging them is a separate,
 
 ## Success criteria
 
-- [ ] A link containing `$(touch /tmp/pwned)`, quotes or backticks is rejected, and no file is created
-- [ ] A link starting with `-` is never treated as a `yt-dlp` option
-- [ ] NCT song, NCT playlist and YouTube links each play
-- [ ] A new YouTube download shows its real title, artist and cover
-- [ ] An invalid or expired link shows a readable error
+- [x] A link containing `$(touch /tmp/pwned)`, quotes or backticks is rejected, and no file is created
+- [x] A link starting with `-` is never treated as a `yt-dlp` option
+- [x] NCT song, NCT playlist and YouTube links each play
+- [x] A new YouTube download shows its real title, artist and cover
+- [x] An invalid or expired link shows a readable error
 
 ## Risks
 

@@ -31,9 +31,21 @@ services:
       - MYMPD_HTTP_PORT=8080
       - MPD_HOST=mpd
       - MPD_PORT=6600
+    volumes:
+      - music:/var/lib/mpd/music
+      - ./fake-yt-dlp:/usr/bin/yt-dlp:ro
+      - ../mympd-scripts:/var/lib/mympd/scripts:ro
     tmpfs:
       - /var/lib/mympd:uid=1000,gid=1000
       - /var/cache/mympd:uid=1000,gid=1000
+
+  nct-proxy:
+    image: python:3.11-slim
+    init: true
+    command: ["python", "/fake-nct.py"]
+    volumes:
+      - ./fake-nct.py:/fake-nct.py:ro
+      - music:/music:ro
 
   auth:
     image: python:3.11-slim
@@ -58,6 +70,7 @@ services:
     depends_on:
       - auth
       - mympd
+      - nct-proxy
     ports:
       - "127.0.0.1:18085:8080"
     volumes:
