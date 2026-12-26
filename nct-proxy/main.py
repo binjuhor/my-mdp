@@ -1,3 +1,5 @@
+import asyncio
+import json
 import os
 import re
 import time
@@ -52,6 +54,37 @@ def extract_key(url: str) -> str:
     m_path = re.search(r"/(?:song|bai-hat|playlist|create)/([a-zA-Z0-9]{10,15})", url)
     return m_path.group(1) if m_path else url.split("/")[-1]
 
+INFO_CACHE_MAX = 2000
+_info_cache: dict[str, dict[str, str]] = {}
+INFO_RETRY_SECONDS = 300
+_info_missing: dict[str, float] = {}
+# A long playlist asks for many names at once. Go easy on NCT.
+_info_slots = asyncio.Semaphore(3)
+
+def parse_song_info(html: str) -> dict[str, str] | None:
+    """Read title and artist from the structured data NCT publishes for search engines."""
+    for block in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', html, re.DOTALL):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        if not isinstance(data, dict) or data.get("@type") != "MusicRecording" or not data.get("name"):
+            continue
+        artists = data.get("byArtist") or []
+        if isinstance(artists, dict):
+            artists = [artists]
+        names = [str(artist["name"]) for artist in artists if isinstance(artist, dict) and artist.get("name")]
+        return {"title": str(data["name"]), "artist": ", ".join(names)}
+    return None
+
+def remember_song_info(key: str, html: str) -> None:
+    info = parse_song_info(html)
+    if info is None:
+        return
+    if len(_info_cache) >= INFO_CACHE_MAX:
+        _info_cache.pop(next(iter(_info_cache)))
+    _info_cache[key] = info
+
 async def resolve_stream_url(song_url: str) -> str:
     key = extract_key(song_url)
     pages = [
@@ -69,6 +102,7 @@ async def resolve_stream_url(song_url: str) -> str:
                     print(f"[WARN] {page_url} -> HTTP {resp.status_code}")
                     continue
                 html = resp.text
+                remember_song_info(key, html)
                 for pat in [
                     r'(https?://[^"\'\s\\]+\.flac[^"\'\s\\]*)',
                     r'(https?://[^"\'\s\\]+_hq\.mp3[^"\'\s\\]*)',
@@ -150,6 +184,25 @@ async def check_song(url: str = Query(...)):
     """Check that a song can be streamed (404 if not), before it is added to the queue."""
     await get_stream_url(url)
     return {"ok": True}
+
+@app.get("/info")
+async def get_song_info(url: str = Query(...)):
+    """Title and artist of a song. MPD only learns them once the song plays."""
+    key = extract_key(url)
+    if key not in _info_cache and _info_missing.get(key, 0) < time.monotonic():
+        async with _info_slots:
+            if key not in _info_cache and _info_missing.get(key, 0) < time.monotonic():
+                try:
+                    await resolve_stream_url(url)
+                except HTTPException:
+                    pass  # A song that can't be played can still have a name.
+                if key not in _info_cache:
+                    if len(_info_missing) >= INFO_CACHE_MAX:
+                        _info_missing.clear()
+                    _info_missing[key] = time.monotonic() + INFO_RETRY_SECONDS
+    if key not in _info_cache:
+        raise HTTPException(status_code=404, detail=f"No title found for {key}")
+    return _info_cache[key]
 
 @app.get("/tracks")
 async def get_playlist_tracks(url: str = Query(...)):
