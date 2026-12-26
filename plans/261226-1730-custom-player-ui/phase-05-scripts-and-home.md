@@ -1,9 +1,10 @@
 ---
 phase: 5
-title: "Scripts and home"
-status: pending
+title: Scripts and home
+status: in-progress
 priority: P1
-dependencies: [4]
+dependencies:
+  - 4
 ---
 
 # Phase 5: Scripts and home
@@ -38,10 +39,16 @@ Record the exact params from the 27.0.0 source before building each screen.
 6. Home: pin scripts, playlists, albums and radio stations; reorder; show script widgets. Load existing home icons as they are.
 7. Render script widget output safely: sanitise HTML, allow no inline script. Decide on iframe widgets separately, since they need a looser CSP.
 
+## Progress
+
+- Done: script list, run form with every input type, `script_dialog`, home shortcuts (run, add, reorder, remove), names of unplayed NCT songs (`nct-proxy` `/info`, reachable only as `/nct-info` behind the login).
+- Remaining: script editor and variables, import, triggers, timers, widgets.
+- Shortcuts of type `search`, `webradio`, `disc`, `work` and `insertAfterCurrentQueue` open classic myMPD. Radio belongs to the feature parity phase.
+
 ## Success criteria
 
-- [ ] `PlayNCT` and `PlayYouTube` run from the script screen and from a home shortcut
-- [ ] A test script using every argument type and a dialog behaves as in the old UI
+- [x] `PlayNCT` and `PlayYouTube` run from the script screen and from a home shortcut
+- [x] A test script using every argument type and a dialog behaves as in the old UI
 - [ ] A script saved in the new UI opens correctly in the old UI, and the reverse
 - [ ] A timer and a trigger each fire a test script
 - [ ] Widget output containing `<script>` or `onerror=` does not execute

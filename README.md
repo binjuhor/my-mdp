@@ -114,6 +114,8 @@ sudo install -o 1000 -g 1000 -m 600 mympd-scripts/*.lua mympd-data/scripts/   # 
 docker compose restart mympd nct-proxy
 ```
 
+The **Scripts** page runs any myMPD script and asks for its inputs. Shortcuts on the home page are shared with classic myMPD's home screen. Create and edit scripts, triggers, timers and widgets in classic myMPD for now.
+
 Favourites are an ordinary playlist named `Favourites`, so they also appear in classic myMPD. The **Albums**, **Artists** and **Genres** tabs only show files that have those tags.
 
 Develop with live reload, using the running stack as the backend. Log in at `http://localhost:8085` first, then open `http://localhost:5173/app/`:

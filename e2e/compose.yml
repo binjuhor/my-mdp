@@ -11,6 +11,9 @@ services:
     volumes:
       - ./fixtures.sh:/fixtures.sh:ro
       - music:/music
+      - scripts:/scripts
+      - ../mympd-scripts:/real-scripts:ro
+      - ./scripts:/test-scripts:ro
 
   mpd:
     image: tobi312/rpi-mpd:alpine
@@ -34,7 +37,7 @@ services:
     volumes:
       - music:/var/lib/mpd/music
       - ./fake-yt-dlp:/usr/bin/yt-dlp:ro
-      - ../mympd-scripts:/var/lib/mympd/scripts:ro
+      - scripts:/var/lib/mympd/scripts
     tmpfs:
       - /var/lib/mympd:uid=1000,gid=1000
       - /var/cache/mympd:uid=1000,gid=1000
@@ -82,4 +85,5 @@ services:
       retries: 15
 
 volumes:
+  scripts:
   music:

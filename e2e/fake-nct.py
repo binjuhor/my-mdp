@@ -1,4 +1,5 @@
 """Stands in for nct-proxy in tests, without internet or a token."""
+import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -14,6 +15,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, b"{}")
         elif parts.path == "/resolve":
             self.reply(200, b'{"ok":true}')
+        elif parts.path == "/info":
+            name = link.rsplit("/", 1)[-1]
+            self.reply(200, json.dumps({"title": f"Tết {name}", "artist": "Quốc Hùng & CT"}).encode())
         elif parts.path == "/tracks":
             self.reply(200, f'{{"uris":["{STREAM}aaa","{STREAM}bbb","{STREAM}ccc"]}}'.encode())
         else:

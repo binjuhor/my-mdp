@@ -13,5 +13,7 @@ mkdir -p "/music/Folder & Co"
 ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=660:duration=50" -metadata title="It's \"quoted\"" \
     -metadata artist="Dana" -metadata album="Other Album" -metadata track=1 "/music/Folder & Co/it's.mp3"
 mkdir -p /music/youtube
+cp /real-scripts/*.lua /test-scripts/*.lua /scripts/
+chown -R 1000:1000 /scripts
 chown 1000:1000 /music/youtube
 chmod -R a+rX /music
