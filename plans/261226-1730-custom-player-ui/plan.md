@@ -1,5 +1,5 @@
 ---
-title: "HomeJuke: custom music player UI"
+title: 'HomeJuke: custom music player UI'
 status: pending
 priority: P2
 branch: main
@@ -32,8 +32,8 @@ Browser -> gateway (nginx + auth)
 
 | Phase | Name | Status |
 |-------|------|--------|
-| 1 | [Foundation](./phase-01-foundation.md) | Pending |
-| 2 | [Player and queue](./phase-02-player-and-queue.md) | Pending |
+| 1 | [Foundation](./phase-01-foundation.md) | Completed |
+| 2 | [Player and queue](./phase-02-player-and-queue.md) | Completed |
 | 3 | [Add music by link](./phase-03-add-music-by-link.md) | Pending |
 | 4 | [Library](./phase-04-library.md) | Pending |
 | 5 | [Scripts and home](./phase-05-scripts-and-home.md) | Pending |
@@ -90,12 +90,16 @@ Based on the API methods used by the myMPD 27.0.0 UI.
 - Live updates: `/ws/default`. The client sends `id:<clientId>` on open and `ping` periodically; it receives `ok`, `pong` or JSON events.
 - Seeking in NCT streams works since `c0bc777`.
 
+- `QUEUE_MOVE_POSITION` inserts before `to`, so moving down needs `to + 1`.
+- Live updates can get lost (reproduced while covers are read), and none is sent when a stream's length becomes known. The app also checks the state itself.
+- `MYMPD_MPD_HOST` was ignored; `MPD_HOST` works, on first start only.
+
 ### Existing problems this plan must handle
 
 | # | Problem | Evidence | Phase |
 |---|---|---|---|
-| 1 | Shell injection in `PlayYouTube.lua` | The link goes into a double-quoted shell string, so `$(...)` runs in the `mympd` container | 3 |
-| 2 | Favourites are unavailable | Sticker host is set to `mdp` (typo for `mpd`); myMPD logs "Failed to resolve host name" | 4 |
+| 1 | Shell injection in `PlayYouTube.lua` | The link goes into a double-quoted shell string, so `$(...)` runs in the `mympd` container | Completed |
+| 2 | Favourites are unavailable | Sticker host is set to `mdp` (typo for `mpd`); myMPD logs "Failed to resolve host name" | Completed |
 | 3 | YouTube tracks have no title, artist or cover | Files are saved untagged, so titles read `stvWuowo1dU.m4a` | 3 |
 | 4 | Tag search finds nothing for those files | `any contains` returned 0 results; `filename contains` matched | 3, 4 |
 

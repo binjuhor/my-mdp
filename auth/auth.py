@@ -19,7 +19,7 @@ import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 DATA_DIR = Path(os.getenv("AUTH_DATA_DIR", "/data"))
 USERS_FILE = DATA_DIR / "users.json"
@@ -29,6 +29,9 @@ COOKIE = "mympd_session"
 USERNAME_RE = re.compile(r"[A-Za-z0-9._-]{1,32}")
 MIN_PASSWORD = 10
 MAX_BODY = 4096
+# Where to go after login, by the "next" query value. A fixed list, so a crafted
+# login link cannot send users to another site.
+NEXT_PAGES = {"app": "/app/"}
 SCRYPT = {"n": 2**15, "r": 8, "p": 1, "maxmem": 64 * 1024 * 1024}
 # Each hash needs about 32 MB, so limit how many run at once.
 HASH_SLOTS = threading.BoundedSemaphore(2)
@@ -56,7 +59,7 @@ button:hover{background:#19692c}
 </style>
 </head>
 <body>
-<form method="post" action="/login">
+<form method="post" action="/login{next}">
 <h1>Log in to myMPD</h1>
 {error}
 <label>Username
@@ -170,9 +173,19 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return morsel is not None and check_token(self.secret, morsel.value)
 
+    def next_key(self) -> str:
+        key = parse_qs(urlsplit(self.path).query).get("next", [""])[0]
+        return key if key in NEXT_PAGES else ""
+
+    def next_query(self) -> str:
+        return f"?next={self.next_key()}" if self.next_key() else ""
+
+    def next_page(self) -> str:
+        return NEXT_PAGES.get(self.next_key(), "/")
+
     def login_page(self, status: int = 200, error: str = "", username: str = "") -> None:
         message = f'<p class="error" role="alert">{html.escape(error)}</p>' if error else ""
-        page = PAGE.replace("{error}", message).replace("{username}", html.escape(username))
+        page = PAGE.replace("{next}", self.next_query()).replace("{error}", message).replace("{username}", html.escape(username))
         self.reply(status, page)
 
     def cookie(self, value: str, max_age: int) -> str:
@@ -184,16 +197,18 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(204 if self.logged_in() else 401)
         elif self.path.split("?")[0] == "/login":
             if self.logged_in():
-                self.reply(303, headers={"Location": "/"})
+                self.reply(303, headers={"Location": self.next_page()})
             else:
                 self.login_page()
         else:
             self.reply(404)
 
     def do_POST(self) -> None:
-        if self.path == "/logout":
-            self.reply(303, headers={"Location": "/login", "Set-Cookie": self.cookie("", 0)})
-        elif self.path == "/login":
+        path = urlsplit(self.path).path
+        if path == "/logout":
+            location = f"/login{self.next_query()}"
+            self.reply(303, headers={"Location": location, "Set-Cookie": self.cookie("", 0)})
+        elif path == "/login":
             self.login()
         else:
             self.reply(404)
@@ -214,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
             self.login_page(401, "Wrong username or password.", username)
             return
         token = make_token(self.secret, username)
-        self.reply(303, headers={"Location": "/", "Set-Cookie": self.cookie(token, SESSION_SECONDS)})
+        self.reply(303, headers={"Location": self.next_page(), "Set-Cookie": self.cookie(token, SESSION_SECONDS)})
 
     def log_request(self, code="-", size="-") -> None:
         pass  # /check runs on every request; the gateway already has an access log.

@@ -1,9 +1,10 @@
 ---
 phase: 2
-title: "Player and queue"
-status: pending
+title: Player and queue
+status: completed
 priority: P1
-dependencies: [1]
+dependencies:
+  - 1
 ---
 
 # Phase 2: Player and queue
@@ -48,10 +49,10 @@ Events: `update_state`, `update_queue`, `update_volume`, `update_options`, `mpd_
 
 ## Success criteria
 
-- [ ] All controls work on a local file and on an NCT stream, including seek
-- [ ] Two browsers stay in sync, including during reorder and volume changes
-- [ ] Dragging the seek bar once sends exactly one seek request
-- [ ] Unit tests cover progress and event handling; one Playwright test covers play, seek and queue
+- [x] All controls work on a local file and on an NCT stream, including seek
+- [x] Two browsers stay in sync, including during reorder and volume changes
+- [x] Dragging the seek bar once sends exactly one seek request
+- [x] Unit tests cover progress and event handling; one Playwright test covers play, seek and queue
 
 ## Risks
 

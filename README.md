@@ -1,13 +1,13 @@
 # my-mdp
 
-Homelab music player: MPD plays through the host's sound card, and is controlled from the browser with myMPD. Can also play YouTube and NhacCuaTui (NCT) links. Users must log in.
+Homelab music player: MPD plays through the host's sound card, and is controlled from the browser with myMPD or HomeJuke, our own player UI (in development). Can also play YouTube and NhacCuaTui (NCT) links. Users must log in.
 
 | Service | Purpose | Port |
 |---|---|---|
 | `mpd` | Plays audio through ALSA (`/dev/snd`) | internal `6600` |
-| `gateway` | nginx; blocks every request without a login session | `8085` on the host |
+| `gateway` | nginx; serves HomeJuke and blocks every request without a login session | `8085` on the host |
 | `auth` | Login page and user accounts | internal `5001` |
-| `mympd` | Web UI, with `yt-dlp` and `ffmpeg` added | internal `8080` |
+| `mympd` | Classic web UI, API and script engine, with `yt-dlp` and `ffmpeg` added | internal `8080` |
 | `nct-proxy` | Resolves NCT links to audio streams | internal `5000` |
 
 ## Install
@@ -17,7 +17,7 @@ Requirements: a Linux host with a sound card, Docker with the Compose plugin, an
 ### 1. Clone
 
 ```bash
-git clone <repo-url> my-mdp
+git clone --recurse-submodules <repo-url> my-mdp
 cd my-mdp
 ```
 
@@ -76,7 +76,7 @@ docker compose restart mympd
 
 ### 8. Check it works
 
-1. Open `http://<server-ip>:8085` and log in.
+1. Open `http://<server-ip>:8085` and log in. HomeJuke is at `http://<server-ip>:8085/app/`.
 2. Run `PlayYouTube` from the scripts menu with a YouTube link. You should hear it on the speakers.
 3. Run `PlayNCT` with an NCT song or playlist link.
 
@@ -93,7 +93,7 @@ docker compose logs -f mympd                             # follow logs
 docker compose restart mpd                               # after editing mpd.conf
 docker compose restart nct-proxy                         # after changing token.txt or main.py
 docker compose pull --ignore-buildable                   # update mpd and nct-proxy images
-docker compose build --pull --no-cache mympd             # update myMPD and yt-dlp
+docker compose build --pull --no-cache mympd             # update yt-dlp (the myMPD version is pinned in Dockerfile)
 docker compose up -d                                     # apply updates
 ```
 
@@ -102,6 +102,31 @@ After editing a script in the myMPD UI, copy it back so that it is tracked:
 ```bash
 sudo cat mympd-data/scripts/PlayNCT.lua > mympd-scripts/PlayNCT.lua
 ```
+
+## HomeJuke
+
+The app is a separate repository, included as the submodule `web/`. After pulling this repository:
+
+```bash
+git submodule update --init
+docker compose up -d --build
+```
+
+Develop with live reload, using the running stack as the backend. Log in at `http://localhost:8085` first, then open `http://localhost:5173/app/`:
+
+```bash
+cd web && npm install && npm run dev
+```
+
+The browser tests use a separate, silent copy of the stack, so they never touch your music:
+
+```bash
+docker compose -f e2e/compose.yml up -d --build --wait gateway
+cd web && npm test && npx playwright install --only-shell chromium && npm run e2e
+docker compose -f ../e2e/compose.yml down -v
+```
+
+To change the app, commit and push in `web/` first, then commit the new `web` pointer here.
 
 ## Users
 
@@ -140,6 +165,7 @@ Then do steps 2, 3 and 6. The token, users and scripts are in the backup, so ski
 | myMPD reports permission errors | Repeat step 3, then restart `mympd`. |
 | YouTube downloads fail | `yt-dlp` is probably outdated. Rebuild `mympd` as shown above. |
 | NCT returns 404 | The token may have expired, or the link is unavailable. Replace `token.txt`, restart `nct-proxy` and check its logs. |
+| The gateway build says `web/` is empty | Run `git submodule update --init`. |
 | Login says 429 | Too many attempts. Wait a minute and try again. |
 | Every page returns 500 | The login service is down. Check `docker compose logs auth`; if it reports a permission error, repeat step 3. |
 | `nct-proxy` takes a while to start, or fails offline | It installs its Python packages when it starts, so it needs internet access. |

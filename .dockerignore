@@ -1,0 +1,10 @@
+# Allowlist: secrets, user data and music must never enter a build context.
+*
+!web
+!gateway
+web/.git
+web/**/.env*
+web/**/node_modules
+web/**/dist
+web/test-results
+web/playwright-report

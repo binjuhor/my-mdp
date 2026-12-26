@@ -1,7 +1,7 @@
 ---
 phase: 1
-title: "Foundation"
-status: pending
+title: Foundation
+status: completed
 priority: P1
 dependencies: []
 ---
@@ -44,14 +44,14 @@ An authenticated page at `/app/` that shows the current song live. Proves the bu
 
 ## Success criteria
 
-- [ ] Logged out: `/app/` redirects to `/login`; an asset under `/app/` returns 401
-- [ ] Logged in: the page shows the current song and updates when the old UI changes it
-- [ ] The page loads with no requests to other hosts
-- [ ] Logging in from `/app/` returns to `/app/`; an external return URL is ignored
-- [ ] After logout, `/app/` and `/api/` refuse the browser
-- [ ] The page recovers after `docker compose restart mympd`
-- [ ] Unit tests cover error responses, 401 and socket reconnect
-- [ ] Old UI: login, playback, logout and scripts still work
+- [x] Logged out: `/app/` redirects to `/login`; an asset under `/app/` returns 401
+- [x] Logged in: the page shows the current song and updates when the old UI changes it
+- [x] The page loads with no requests to other hosts
+- [x] Logging in from `/app/` returns to `/app/`; an external return URL is ignored
+- [x] After logout, `/app/` and `/api/` refuse the browser
+- [x] The page recovers after `docker compose restart mympd`
+- [x] Unit tests cover error responses, 401 and socket reconnect
+- [x] Old UI: login, playback, logout and scripts still work
 
 ## Risks
 
