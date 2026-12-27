@@ -4,7 +4,7 @@ services:
     container_name: mpd
     restart: unless-stopped
     group_add:
-      - "29"
+      - "${AUDIO_GID:-29}"
     devices:
       - "/dev/snd:/dev/snd"
     volumes:
@@ -12,6 +12,9 @@ services:
       - ./playlists:/var/lib/mpd/playlists
       - ./mpd-data:/var/lib/mpd/data
       - ./mpd.conf:/etc/mpd.conf
+    configs:
+      - source: speakers
+        target: /etc/mpd-speakers.conf
     networks:
       - music-net
 
@@ -20,7 +23,6 @@ services:
     container_name: mympd
     restart: unless-stopped
     environment:
-      - TZ=Asia/Ho_Chi_Minh
       - MYMPD_SSL=false
       - MYMPD_HTTP_PORT=8080
       - MPD_HOST=mpd
@@ -31,20 +33,27 @@ services:
       - ./mympd-data:/var/lib/mympd
       - ./mympd-cache:/var/cache/mympd
       - ./music:/var/lib/mpd/music
+      # Timers follow the clock of the server.
+      - type: bind
+        source: /etc/localtime
+        target: /etc/localtime
+        read_only: true
+        bind:
+          create_host_path: false
     networks:
       - music-net
 
   nct-proxy:
-    image: python:3.11-slim
+    build: ./nct-proxy
     container_name: nct-proxy
     restart: unless-stopped
-    working_dir: /app
+    # Optional. Turned on with COMPOSE_PROFILES=nct in .env.
+    profiles: ["nct"]
+    user: "1000:1000"
+    init: true
     volumes:
-      - ./nct-proxy:/app
-    environment:
-      - X_NCT_TOKEN=
-      - NCT_API_URL=https://nct.vn
-    command: sh -c "pip install --no-cache-dir fastapi uvicorn httpx && uvicorn main:app --host 0.0.0.0 --port 5000"
+      # The whole folder, since Docker would create a missing token.txt as a folder.
+      - ./nct-proxy:/config:ro
     networks:
       - music-net
 
@@ -57,7 +66,7 @@ services:
     init: true
     environment:
       - PYTHONDONTWRITEBYTECODE=1
-      - SESSION_DAYS=30
+      - SESSION_DAYS=${SESSION_DAYS:-30}
     volumes:
       - ./auth:/app:ro
       - ./auth-data:/data
@@ -76,12 +85,24 @@ services:
       - mympd
     ports:
       # IPv4 only: Docker hides the addresses of IPv6 clients, and the login limit needs them.
-      - "0.0.0.0:8085:8080"
+      - "0.0.0.0:${HTTP_PORT:-8085}:8080"
+    environment:
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
     volumes:
       - ./gateway/conf.d:/etc/nginx/conf.d:ro
       - ./gateway/static:/srv/gateway:ro
     networks:
       - music-net
+
+configs:
+  speakers:
+    content: |
+      audio_output {
+          type            "alsa"
+          name            "${SPEAKER_NAME:-Speakers}"
+          device          "${SOUND_DEVICE:-plughw:0,0}"
+          mixer_type      "software"
+      }
 
 networks:
   music-net:

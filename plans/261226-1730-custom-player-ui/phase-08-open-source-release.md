@@ -1,7 +1,7 @@
 ---
 phase: 8
 title: "Open-source release"
-status: pending
+status: in-progress
 priority: P3
 dependencies: [7]
 ---
@@ -40,12 +40,21 @@ Make the project installable by someone else on their own machine, then publish 
 
 12. Decide how others install it: `homejuke` holds only the UI, so either make this repo public too or move the stack into `homejuke`. Scan the history of every repo that becomes public, and check that the commit email is one the user wants to be public.
 
+## Left for the user
+
+- License, repository visibility, and whether `my-mdp` becomes public or its stack moves into `homejuke`
+- The commit email becomes public with the history
+- Name and trademark check, terms of YouTube and NCT, first tagged release
+- A test on a Raspberry Pi
+
+The first account is created on the server, not in the browser, so the first visitor can't take over.
+
 ## Success criteria
 
-- [ ] A new user can install it from the README alone, on x86 and ARM
-- [ ] After installation, the stack restarts and plays local music with no internet
-- [ ] A normal user's direct API call to save a script is refused
-- [ ] The secret scan of the full history is clean
+- [ ] A new user can install it from the README alone, on x86 and ARM (x86 checked on a fresh copy, with a silent output; ARM not tested)
+- [x] After installation, the stack restarts and plays local music with no internet
+- [x] A normal user's direct API call to save a script is refused
+- [x] The secret scan of the full history is clean (one false alarm: myMPD's public signing key)
 - [ ] The current machine keeps working after the `.env` change
 
 ## Risks

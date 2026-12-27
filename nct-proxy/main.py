@@ -11,8 +11,12 @@ from fastapi.responses import StreamingResponse
 app = FastAPI()
 
 def load_token() -> str:
-    token_path = "/app/token.txt"
-    raw = open(token_path, "r", encoding="utf-8").read() if os.path.exists(token_path) else os.getenv("X_NCT_TOKEN", "")
+    try:
+        with open(os.getenv("NCT_TOKEN_FILE", "/config/token.txt"), encoding="utf-8") as file:
+            raw = file.read()
+    except OSError as e:
+        print(f"[WARN] No NCT token: {e}. Some music may not be available.")
+        raw = ""
     return re.sub(r"\s+", "", raw).encode("ascii", errors="ignore").decode("ascii")
 
 X_NCT_TOKEN = load_token()
@@ -112,9 +116,9 @@ async def resolve_stream_url(song_url: str) -> str:
                     if m:
                         return m.group(1).replace("\\u002F", "/").replace("\\/", "/")
             except Exception as e:
-                print(f"[WARN] Lỗi {page_url}: {e}")
+                print(f"[WARN] {page_url}: {e}")
 
-    raise HTTPException(status_code=404, detail=f"Không tìm thấy luồng nhạc cho {key}")
+    raise HTTPException(status_code=404, detail=f"No stream found for {key}")
 
 # MPD opens a new request on every seek; caching avoids re-scraping the song page each time.
 URL_CACHE_TTL = 600
@@ -222,9 +226,9 @@ async def get_playlist_tracks(url: str = Query(...)):
                 if resp.status_code != 200:
                     continue
                 html = resp.text
-                # 1. Ưu tiên bắt link thẻ <a href="/song/...">
+                # Prefer the links to songs on the page.
                 found = re.findall(r'/song/([a-zA-Z0-9]{12})', html)
-                # 2. Nếu là dữ liệu JSON nhúng, chỉ lấy key nằm gần trường duration (đặc trưng của bài hát)
+                # In embedded JSON, only songs have a duration next to their key.
                 if not found:
                     found = re.findall(r'"key"\s*:\s*"([a-zA-Z0-9]{12})"[^}]{0,400}"duration"', html)
                 for k in found:
@@ -233,10 +237,10 @@ async def get_playlist_tracks(url: str = Query(...)):
                 if song_keys:
                     break
             except Exception as e:
-                print(f"[WARN] Lỗi playlist {page_url}: {e}")
+                print(f"[WARN] Playlist {page_url}: {e}")
 
     if not song_keys:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy bài hát thật nào trong playlist {key}")
+        raise HTTPException(status_code=404, detail=f"No songs found in playlist {key}")
 
-    print(f"[OK] Đã lọc được {len(song_keys)} bài hát thật từ playlist {key}")
+    print(f"[OK] Found {len(song_keys)} songs in playlist {key}")
     return {"uris": [f"http://nct-proxy:5000/stream?url={sk}" for sk in song_keys]}

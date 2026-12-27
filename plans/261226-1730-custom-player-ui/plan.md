@@ -40,7 +40,7 @@ Browser -> gateway (nginx + auth)
 | 5 | [Scripts and home](./phase-05-scripts-and-home.md) | Completed |
 | 6 | [Feature parity](./phase-06-feature-parity.md) | Completed |
 | 7 | [Mobile and cutover](./phase-07-mobile-and-cutover.md) | Completed, old UI kept until the user's review |
-| 8 | [Open-source release](./phase-08-open-source-release.md) | Pending |
+| 8 | [Open-source release](./phase-08-open-source-release.md) | Prepared, publishing is up to the user |
 
 Each phase depends on the one before it and is usable on its own.
 
@@ -107,9 +107,9 @@ Based on the API methods used by the myMPD 27.0.0 UI.
 ## Acceptance criteria
 
 - [ ] Everyday use (play, seek, volume, queue, add link, search, playlists) needs only the new UI
-- [ ] Changes from another device appear within 1 second, without a reload
+- [ ] Changes from another device appear within 1 second, without a reload (3 seconds when myMPD skips an update, which it does while reading covers)
 - [x] Nothing under `/app/` is served without a session, except the icons and the manifest
-- [ ] Login and logout work over LAN HTTP and through an HTTPS proxy
+- [x] Login and logout work over LAN HTTP and through an HTTPS proxy
 - [x] Usable on a 360px-wide phone and by keyboard
 - [ ] Existing scripts run unchanged, with their arguments, dialogs, triggers and timers
 - [ ] Every row of the parity table is done, or dropped with the user's agreement

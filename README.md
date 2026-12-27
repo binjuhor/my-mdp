@@ -8,79 +8,72 @@ Homelab music player: MPD plays through the host's sound card, and is controlled
 | `gateway` | nginx; serves HomeJuke and blocks every request without a login session | `8085` on the host |
 | `auth` | Login page, user accounts and live updates | internal `5001` |
 | `mympd` | API, script engine and classic web UI, with `yt-dlp` and `ffmpeg` added | internal `8080` |
-| `nct-proxy` | Resolves NCT links to audio streams | internal `5000` |
+| `nct-proxy` | Optional; turns NCT links into audio streams | internal `5000` |
 
 ## Install
 
-Requirements: a Linux host with a sound card, Docker with the Compose plugin, and `git`. `aplay` (package `alsa-utils`) is used to find the sound card.
+Requirements: a Linux computer with a sound card, `git`, and Docker with the Compose plugin (2.23.1 or newer). It runs on PCs (x86-64). All parts are also available for 64-bit ARM, such as a Raspberry Pi 4, but that is not tested yet.
 
-### 1. Clone
+### 1. Get the files
 
 ```bash
 git clone --recurse-submodules <repo-url> my-mdp
 cd my-mdp
+cp .env.example .env
 ```
 
-### 2. Match the sound card
+### 2. Choose the sound card
 
 ```bash
-aplay -l                  # note the card and device numbers
-getent group audio        # note the group ID, e.g. audio:x:29:
+aplay -l                  # shows card and device numbers (package alsa-utils)
+getent group audio        # shows the group number, e.g. audio:x:29:
 ```
 
-- `mpd.conf`: set `device "plughw:<card>,<device>"` (currently `plughw:0,0`)
-- `compose.yml`: set `group_add` to the audio group ID (currently `29`)
+Enter both in `.env`, as `SOUND_DEVICE=plughw:<card>,<device>` and `AUDIO_GID`.
 
-### 3. Set folder permissions
+### 3. Prepare the folders
 
-myMPD and the login service run as UID 1000 and must be able to write to these folders:
+myMPD and the login service run as user 1000 and must be able to write to these folders:
 
 ```bash
+sudo install -d -o 1000 -g 1000 -m 700 mympd-data/scripts
 sudo chown -R 1000:1000 auth-data mympd-data mympd-cache music
 ```
 
-### 4. Add the NCT token (only for NCT)
+### 4. YouTube and NhacCuaTui links (optional)
 
-Paste the value of the `X-NCT-Token` request header into `nct-proxy/token.txt`. To find it, log in to NCT in a browser and look at the site's requests in DevTools → Network.
+Each needs its script. HomeJuke only offers the services whose script is installed.
+
+```bash
+sudo install -o 1000 -g 1000 -m 600 mympd-scripts/PlayYouTube.lua mympd-data/scripts/
+sudo install -o 1000 -g 1000 -m 600 mympd-scripts/PlayNCT.lua mympd-data/scripts/
+```
+
+These integrations are unofficial, and not connected to YouTube or NhacCuaTui. Check that you are allowed to use the services this way.
+
+NhacCuaTui (NCT) also needs a helper service and a token:
+
+1. In `.env`, set `COMPOSE_PROFILES=nct`.
+2. Log in to NCT in a browser, and look at the site's requests in DevTools → Network. Copy the value of the `X-NCT-Token` request header.
+3. Save it in `nct-proxy/token.txt`. The file is gitignored. Never commit it.
 
 ```bash
 nano nct-proxy/token.txt
-chmod 600 nct-proxy/token.txt
+sudo chown 1000 nct-proxy/token.txt && sudo chmod 600 nct-proxy/token.txt
 ```
 
-The file is gitignored. Never commit it.
-
-### 5. Create a user
+### 5. Start, and create your account
 
 ```bash
-docker compose run --rm auth python auth.py add <username>
+docker compose up -d --build
+docker compose exec auth python auth.py add <username>
 ```
 
 It asks for a password of at least 10 characters. The first account is an administrator.
 
-### 6. Start
+### 6. Check it works
 
-```bash
-docker compose up -d --build
-docker compose ps         # all five should be "Up"
-```
-
-### 7. Install the myMPD scripts
-
-Run this after the first start, once myMPD has created its folders:
-
-```bash
-sudo install -o 1000 -g 1000 -m 600 mympd-scripts/*.lua mympd-data/scripts/
-docker compose restart mympd
-```
-
-### 8. Check it works
-
-1. Open `http://<server-ip>:8085` and log in.
-2. Paste a YouTube link in HomeJuke and select **Play now**. You should hear it on the speakers.
-3. Do the same with an NCT song or playlist link.
-
-HomeJuke uses the `PlayYouTube` and `PlayNCT` scripts for this, so it needs step 7.
+Copy a song into `music/`, open `http://<server-ip>:8085` and log in. Select **Settings > Library > Look for new music**, then play the song from **Library > Folders**. You should hear it on the speakers.
 
 ## Everyday use
 
@@ -91,9 +84,10 @@ HomeJuke uses the `PlayYouTube` and `PlayNCT` scripts for this, so it needs step
 ```bash
 docker compose logs -f mympd                             # follow logs
 docker compose restart mpd                               # after editing mpd.conf
-docker compose restart nct-proxy                         # after changing token.txt or main.py
-docker compose pull --ignore-buildable                   # update mpd and nct-proxy images
-docker compose build --pull --no-cache mympd             # update yt-dlp (the myMPD version is pinned in Dockerfile)
+docker compose up -d                                     # after editing .env
+docker compose restart nct-proxy                         # after changing token.txt
+docker compose pull --ignore-buildable                   # update MPD
+docker compose build --pull --no-cache mympd             # update yt-dlp (the myMPD version is fixed in Dockerfile)
 docker compose up -d                                     # apply updates
 ```
 
@@ -114,8 +108,10 @@ The app is a separate repository, included as the submodule `web/`. After pullin
 ```bash
 git submodule update --init
 docker compose up -d --build
-sudo install -o 1000 -g 1000 -m 600 mympd-scripts/*.lua mympd-data/scripts/   # replaces edits made in the myMPD UI
-docker compose restart auth mympd nct-proxy
+for script in mympd-scripts/*.lua; do                   # replaces edits made in the browser
+    sudo test -e "mympd-data/scripts/${script##*/}" && sudo install -o 1000 -g 1000 -m 600 "$script" mympd-data/scripts/
+done
+docker compose restart auth mympd
 ```
 
 The **Scripts** page runs any myMPD script and asks for its inputs. Shortcuts on the home page are shared with classic myMPD's home screen. Administrators can also create, edit and import scripts there, and set up timers, triggers and variables. Widgets on the home page show the output of a script; web pages in widgets are shown as a link.
@@ -150,7 +146,7 @@ docker compose exec auth python auth.py role <username> admin   # or: user
 docker compose exec auth python auth.py remove <username>
 ```
 
-Changes apply immediately. Changing a password or removing a user also ends their sessions. Sessions last 30 days (`SESSION_DAYS` in `compose.yml`). **Log out** ends the session on the server too, and closes its live connection within seconds. **Log out on all devices** ends all your sessions.
+Changes apply immediately. Changing a password or removing a user also ends their sessions. Sessions last 30 days (`SESSION_DAYS` in `.env`). **Log out** ends the session on the server too, and closes its live connection within seconds. **Log out on all devices** ends all your sessions.
 
 | Role | Can do |
 |---|---|
@@ -166,20 +162,20 @@ Git does not include music, playlists, myMPD settings, user accounts or the NCT 
 ```bash
 # Old machine
 docker compose stop
-sudo tar czf ../my-mdp-backup.tar.gz music playlists auth-data mpd-data mympd-data nct-proxy/token.txt
+sudo tar czf ../my-mdp-backup.tar.gz music playlists auth-data mpd-data mympd-data nct-proxy/token.txt .env
 docker compose start
 
 # New machine: after install step 1, from inside my-mdp
 sudo tar xzf /path/to/my-mdp-backup.tar.gz
 ```
 
-Then do steps 2, 3 and 6. The token, users and scripts are in the backup, so skip steps 4, 5 and 7. The archive contains the token and password hashes, so keep it private.
+Then do step 2, and start with `docker compose up -d --build`. Everything else is in the backup. The archive contains the token and password hashes, so keep it private.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| No sound, or `Failed to open ALSA device` | Recheck step 2, then `docker compose up -d --force-recreate mpd`. Check the host volume with `alsamixer`. |
+| No sound, or `Failed to open ALSA device` | Recheck step 2, then run `docker compose up -d`. Check the host volume with `alsamixer`. |
 | `Device or resource busy` | Another program on the host is using the sound card. Find it with `sudo fuser -v /dev/snd/*`. |
 | myMPD reports permission errors | Repeat step 3, then restart `mympd`. |
 | YouTube downloads fail | `yt-dlp` is probably outdated. Rebuild `mympd` as shown above. |
@@ -187,12 +183,14 @@ Then do steps 2, 3 and 6. The token, users and scripts are in the backup, so ski
 | The gateway build says `web/` is empty | Run `git submodule update --init`. |
 | Login says 429 | Too many attempts. Wait a minute and try again. |
 | Every page returns 500 | The login service is down. Check `docker compose logs auth`; if it reports a permission error, repeat step 3. |
-| `nct-proxy` takes a while to start, or fails offline | It installs its Python packages when it starts, so it needs internet access. |
 | `Failed to create Avahi client` in the `mpd` logs | Harmless. Only network auto-discovery is affected. |
 
 ## Security
 
 - Only make people admins if you trust them with the server: scripts run commands inside the `mympd` container.
-- Use HTTPS for access from outside the local network. Point the HTTPS proxy at port `8085`, and have it set `X-Real-IP` and `X-Forwarded-Proto` and send the `Strict-Transport-Security` header. Plain `http://<server-ip>:8085` sends passwords unencrypted.
-- The gateway limits login attempts per client address. It believes `X-Real-IP` only from the Docker host itself. For a proxy in another container, or on another machine, set `TRUSTED_PROXIES` to its address on the `gateway` service in `compose.yml`. Otherwise everyone behind the proxy shares one limit.
+- Plain `http://<server-ip>:8085` sends passwords unencrypted, so use it only at home. See [Using HomeJuke outside your home](docs/internet-access.md) for a VPN or an HTTPS proxy.
 - Do not publish the ports of `mympd`, `mpd` or `nct-proxy`. They have no login of their own.
+
+## Credits
+
+[MPD](https://www.musicpd.org/) plays the music, and [myMPD](https://github.com/jcorporation/myMPD) by Jürgen Mang provides the API and script engine. Both are licensed under the GPL, and run here as separate programs in their own containers. This project is not connected to them, or to YouTube and NhacCuaTui.
