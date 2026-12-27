@@ -37,7 +37,7 @@ Browser -> gateway (nginx + auth)
 | 3 | [Add music by link](./phase-03-add-music-by-link.md) | Completed |
 | 4 | [Library](./phase-04-library.md) | Completed |
 | 5 | [Scripts and home](./phase-05-scripts-and-home.md) | Completed |
-| 6 | [Feature parity](./phase-06-feature-parity.md) | Pending |
+| 6 | [Feature parity](./phase-06-feature-parity.md) | Completed |
 | 7 | [Mobile and cutover](./phase-07-mobile-and-cutover.md) | Pending |
 | 8 | [Open-source release](./phase-08-open-source-release.md) | Pending |
 

@@ -116,6 +116,10 @@ docker compose restart auth mympd nct-proxy
 
 The **Scripts** page runs any myMPD script and asks for its inputs. Shortcuts on the home page are shared with classic myMPD's home screen. Administrators can also create, edit and import scripts there, and set up timers, triggers and variables. Widgets on the home page show the output of a script; web pages in widgets are shown as a link.
 
+**Settings** in the menu has playback options, presets, the jukebox and audio outputs. Administrators also find library maintenance and server settings there. To show lyrics files (`.lrc`, `.txt`), booklets and covers from the music folder, set **Settings > Server > Music folder** to `/var/lib/mpd/music`.
+
+The jukebox needs at least as many songs as it plans ahead: 20 on new installations. Older ones keep 100 until you change it: `echo -n 20 | sudo tee mympd-data/config/jukebox_queue_length_song`, then `docker compose restart mympd`.
+
 Favourites are an ordinary playlist named `Favourites`, so they also appear in classic myMPD. The **Albums**, **Artists** and **Genres** tabs only show files that have those tags.
 
 Develop with live reload, using the running stack as the backend. Log in at `http://localhost:8085` first, then open `http://localhost:5173/app/`:
@@ -128,7 +132,7 @@ The browser tests use a separate, silent copy of the stack, so they never touch 
 
 ```bash
 (cd web && npm ci && npm test && npx playwright install --only-shell chromium)
-e2e/run.sh          # two copies of the stack share the tests; e2e/run.sh 1 -g "timer" runs some of them
+e2e/run.sh          # three copies of the stack share the tests; e2e/run.sh 1 -g "timer" runs some of them
 ```
 
 To change the app, commit and push in `web/` first, then commit the new `web` pointer here.

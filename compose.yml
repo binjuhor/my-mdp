@@ -25,6 +25,8 @@ services:
       - MYMPD_HTTP_PORT=8080
       - MPD_HOST=mpd
       - MPD_PORT=6600
+      # Songs the jukebox plans ahead. It needs at least this many, so the default of 100 rules out small libraries.
+      - MYMPD_JUKEBOX_QUEUE_LENGTH_SONG=20
     volumes:
       - ./mympd-data:/var/lib/mympd
       - ./mympd-cache:/var/cache/mympd

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Runs the browser tests. Each copy of the test stack has its own player and takes a share of them.
-#   e2e/run.sh [copies]          default: 2
+#   e2e/run.sh [copies]          default: 3
 #   e2e/run.sh 1 -g "timer"      everything after the number goes to Playwright
 #   KEEP=1 e2e/run.sh            leaves the stacks running, for a closer look
 set -uo pipefail
 cd "$(dirname "$0")/.."
-copies=${1:-2}
+copies=${1:-3}
 shift || true
 logs=$(mktemp -d)
 
