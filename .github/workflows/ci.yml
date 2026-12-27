@@ -17,7 +17,7 @@ jobs:
       - run: docker compose --profile nct config --quiet
       - run: docker build nct-proxy
       - run: docker run --rm -v "$PWD/auth:/app:ro" python:3.11-slim python -c "compile(open('/app/auth.py').read(), 'auth.py', 'exec')"
-      - run: docker run --rm -v "$PWD:/repo:ro" --user "$(id -u)" zricethezav/gitleaks:v8.21.2 git --redact --no-banner /repo
+      - run: docker run --rm -v "$PWD:/repo:ro" --user "$(id -u)" zricethezav/gitleaks:v8.30.0 git --redact --no-banner /repo
 
   browser:
     # The workflow can't read the app's repository while that is private.
