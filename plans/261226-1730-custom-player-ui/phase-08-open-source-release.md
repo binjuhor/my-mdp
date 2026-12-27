@@ -55,7 +55,7 @@ The first account is created on the server, not in the browser, so the first vis
 - [x] After installation, the stack restarts and plays local music with no internet
 - [x] A normal user's direct API call to save a script is refused
 - [x] The secret scan of the full history is clean (one false alarm: myMPD's public signing key)
-- [ ] The current machine keeps working after the `.env` change
+- [x] The current machine keeps working after the `.env` change (services up, and MPD played a song through the sound card)
 
 ## Risks
 
