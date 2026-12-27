@@ -1,7 +1,13 @@
 """Login page and session check for the myMPD gateway (standard library only).
 
 Server:  python auth.py serve
-Users:   python auth.py add|remove <username>  |  python auth.py list
+Users:   python auth.py add <username> [admin|user]
+         python auth.py role <username> admin|user
+         python auth.py remove <username>
+         python auth.py list
+
+Admins can change everything. Users can play music, but can't change scripts or settings.
+The first account is an admin and later ones are users, unless you say otherwise.
 """
 import base64
 import getpass
@@ -28,6 +34,7 @@ SESSION_SECONDS = int(os.getenv("SESSION_DAYS", "30")) * 86400
 COOKIE = "mympd_session"
 USERNAME_RE = re.compile(r"[A-Za-z0-9._-]{1,32}")
 MIN_PASSWORD = 10
+ROLES = ("admin", "user")
 MAX_BODY = 4096
 # Where to go after login, by the "next" query value. A fixed list, so a crafted
 # login link cannot send users to another site.
@@ -76,10 +83,16 @@ button:hover{background:#19692c}
 
 
 def load_users() -> dict:
+    """Accounts by name, each with a password hash and a role."""
     try:
-        return json.loads(USERS_FILE.read_text())
+        users = json.loads(USERS_FILE.read_text())
     except FileNotFoundError:
         return {}
+    # Files from before there were roles only hold the hash. Everyone could do everything then.
+    return {
+        name: {"password": entry, "role": "admin"} if isinstance(entry, str) else entry
+        for name, entry in users.items()
+    }
 
 
 def save_users(users: dict) -> None:
@@ -113,7 +126,7 @@ DUMMY_HASH = f"{'00' * 16}${'00' * 64}"
 
 
 def verify_password(username: str, password: str) -> bool:
-    stored = load_users().get(username)
+    stored = load_users().get(username, {}).get("password")
     # Hash for unknown users too, so response time does not reveal who exists.
     salt = bytes.fromhex((stored or DUMMY_HASH).split("$")[0])
     matches = hmac.compare_digest(hash_password(password, salt), stored or DUMMY_HASH)
@@ -129,30 +142,41 @@ def sign(secret: bytes, username: str, expires: int, stored: str) -> str:
 def make_token(secret: bytes, username: str) -> str:
     expires = int(time.time()) + SESSION_SECONDS
     name = base64.urlsafe_b64encode(username.encode()).decode().rstrip("=")
-    return f"{name}.{expires}.{sign(secret, username, expires, load_users()[username])}"
+    signature = sign(secret, username, expires, load_users()[username]["password"])
+    return f"{name}.{expires}.{signature}"
 
 
-def check_token(secret: bytes, token: str) -> bool:
+def check_token(secret: bytes, token: str) -> tuple[str, str] | None:
+    """Name and role of the person a valid session belongs to."""
     try:
         name, expires_raw, signature = token.split(".")
         username = base64.urlsafe_b64decode(name + "=" * (-len(name) % 4)).decode()
         expires = int(expires_raw)
     except ValueError:
-        return False
-    stored = load_users().get(username)
-    if stored is None or expires < time.time():
-        return False
-    return hmac.compare_digest(sign(secret, username, expires, stored).encode(), signature.encode())
+        return None
+    account = load_users().get(username)
+    if account is None or expires < time.time():
+        return None
+    expected = sign(secret, username, expires, account["password"])
+    if not hmac.compare_digest(expected.encode(), signature.encode()):
+        return None
+    return username, account["role"]
 
 
 class Handler(BaseHTTPRequestHandler):
     secret = b""
     timeout = 15
 
-    def reply(self, status: int, body: str = "", headers: dict | None = None) -> None:
+    def reply(
+        self,
+        status: int,
+        body: str = "",
+        headers: dict | None = None,
+        content_type: str = "text/html; charset=utf-8",
+    ) -> None:
         data = body.encode()
         self.send_response(status)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -166,12 +190,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def logged_in(self) -> bool:
+    def logged_in(self) -> tuple[str, str] | None:
         try:
             morsel = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
         except CookieError:
-            return False
-        return morsel is not None and check_token(self.secret, morsel.value)
+            return None
+        return check_token(self.secret, morsel.value) if morsel else None
 
     def next_key(self) -> str:
         key = parse_qs(urlsplit(self.path).query).get("next", [""])[0]
@@ -194,7 +218,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path == "/check":
-            self.reply(204 if self.logged_in() else 401)
+            person = self.logged_in()
+            self.reply(204 if person else 401, headers={"X-User-Role": person[1]} if person else None)
+        elif self.path == "/me":
+            person = self.logged_in()
+            body = json.dumps({"name": person[0], "role": person[1]}) if person else ""
+            self.reply(200 if person else 401, body, content_type="application/json")
         elif self.path.split("?")[0] == "/login":
             if self.logged_in():
                 self.reply(303, headers={"Location": self.next_page()})
@@ -235,7 +264,12 @@ class Handler(BaseHTTPRequestHandler):
         pass  # /check runs on every request; the gateway already has an access log.
 
 
-def add_user(username: str) -> None:
+def require_admin(users: dict) -> None:
+    if users and all(account["role"] != "admin" for account in users.values()):
+        raise SystemExit("There must be at least one admin.")
+
+
+def add_user(username: str, role: str | None = None) -> None:
     if not USERNAME_RE.fullmatch(username):
         raise SystemExit("Use 1-32 letters, numbers, dots, dashes or underscores.")
     password = getpass.getpass("Password: ")
@@ -245,15 +279,28 @@ def add_user(username: str) -> None:
         raise SystemExit("The passwords do not match.")
     users = load_users()
     action = "Updated" if username in users else "Added"
-    users[username] = hash_password(password, secrets.token_bytes(16))
+    role = role or users.get(username, {}).get("role") or ("user" if users else "admin")
+    users[username] = {"password": hash_password(password, secrets.token_bytes(16)), "role": role}
+    require_admin(users)
     save_users(users)
-    print(f"{action} {username}.")
+    print(f"{action} {username} ({role}).")
+
+
+def set_role(username: str, role: str) -> None:
+    users = load_users()
+    if username not in users:
+        raise SystemExit(f"No user named {username}.")
+    users[username]["role"] = role
+    require_admin(users)
+    save_users(users)
+    print(f"{username} is now {'an admin' if role == 'admin' else 'a user'}.")
 
 
 def remove_user(username: str) -> None:
     users = load_users()
     if users.pop(username, None) is None:
         raise SystemExit(f"No user named {username}.")
+    require_admin(users)
     save_users(users)
     print(f"Removed {username}.")
 
@@ -267,10 +314,15 @@ def main(args: list[str]) -> None:
             ThreadingHTTPServer(("0.0.0.0", 5001), Handler).serve_forever()
         case ["add", username]:
             add_user(username)
+        case ["add", username, role] if role in ROLES:
+            add_user(username, role)
+        case ["role", username, role] if role in ROLES:
+            set_role(username, role)
         case ["remove", username]:
             remove_user(username)
         case ["list"]:
-            print("\n".join(sorted(load_users())) or "No users.")
+            accounts = sorted(load_users().items())
+            print("\n".join(f"{name} ({account['role']})" for name, account in accounts) or "No users.")
         case _:
             raise SystemExit(__doc__)
 

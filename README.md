@@ -56,7 +56,7 @@ The file is gitignored. Never commit it.
 docker compose run --rm auth python auth.py add <username>
 ```
 
-It asks for a password of at least 10 characters.
+It asks for a password of at least 10 characters. The first account is an administrator.
 
 ### 6. Start
 
@@ -97,7 +97,7 @@ docker compose build --pull --no-cache mympd             # update yt-dlp (the my
 docker compose up -d                                     # apply updates
 ```
 
-After editing a script in the myMPD UI, copy it back so that it is tracked:
+After editing a script in HomeJuke or classic myMPD, copy it back so that it is tracked:
 
 ```bash
 sudo cat mympd-data/scripts/PlayNCT.lua > mympd-scripts/PlayNCT.lua
@@ -111,10 +111,10 @@ The app is a separate repository, included as the submodule `web/`. After pullin
 git submodule update --init
 docker compose up -d --build
 sudo install -o 1000 -g 1000 -m 600 mympd-scripts/*.lua mympd-data/scripts/   # replaces edits made in the myMPD UI
-docker compose restart mympd nct-proxy
+docker compose restart auth mympd nct-proxy
 ```
 
-The **Scripts** page runs any myMPD script and asks for its inputs. Shortcuts on the home page are shared with classic myMPD's home screen. Create and edit scripts, triggers, timers and widgets in classic myMPD for now.
+The **Scripts** page runs any myMPD script and asks for its inputs. Shortcuts on the home page are shared with classic myMPD's home screen. Administrators can also create, edit and import scripts there, and set up timers, triggers and variables. Widgets on the home page show the output of a script; web pages in widgets are shown as a link.
 
 Favourites are an ordinary playlist named `Favourites`, so they also appear in classic myMPD. The **Albums**, **Artists** and **Genres** tabs only show files that have those tags.
 
@@ -127,9 +127,8 @@ cd web && npm install && npm run dev
 The browser tests use a separate, silent copy of the stack, so they never touch your music:
 
 ```bash
-docker compose -f e2e/compose.yml up -d --build --wait gateway
-cd web && npm test && npx playwright install --only-shell chromium && npm run e2e
-docker compose -f ../e2e/compose.yml down -v
+(cd web && npm ci && npm test && npx playwright install --only-shell chromium)
+e2e/run.sh          # two copies of the stack share the tests; e2e/run.sh 1 -g "timer" runs some of them
 ```
 
 To change the app, commit and push in `web/` first, then commit the new `web` pointer here.
@@ -139,12 +138,18 @@ To change the app, commit and push in `web/` first, then commit the new `web` po
 ```bash
 docker compose exec auth python auth.py list
 docker compose exec auth python auth.py add <username>       # add, or change the password
+docker compose exec auth python auth.py role <username> admin   # or: user
 docker compose exec auth python auth.py remove <username>
 ```
 
 Changes apply immediately. Changing a password or removing a user also ends their sessions. Sessions last 30 days (`SESSION_DAYS` in `compose.yml`). **Log out** is at the bottom of the myMPD menu.
 
-All users have the same access, including myMPD settings and scripts.
+| Role | Can do |
+|---|---|
+| `admin` | Everything |
+| `user` | Play music, change the queue and playlists, and run scripts. Can't change scripts, timers, triggers, the home page or settings |
+
+The first account is an admin and later ones are users, unless you add `admin` at the end of the `add` command. Accounts from before there were roles are admins. The gateway enforces this, so it also applies in classic myMPD.
 
 ## Back up and move to another machine
 
@@ -179,6 +184,6 @@ Then do steps 2, 3 and 6. The token, users and scripts are in the backup, so ski
 
 ## Security
 
-- Only add people you trust: any user can create myMPD scripts, which run commands inside the `mympd` container.
+- Only make people admins if you trust them with the server: scripts run commands inside the `mympd` container.
 - Use HTTPS for access from outside the local network. Point the HTTPS proxy at port `8085`, and have it set `X-Real-IP` and `X-Forwarded-Proto`. Plain `http://<server-ip>:8085` sends passwords unencrypted.
 - Do not publish the ports of `mympd`, `mpd` or `nct-proxy`. They have no login of their own.

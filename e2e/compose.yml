@@ -1,6 +1,7 @@
 # Separate copy of the stack for tests: no sound card, no real accounts or data.
 #   docker compose -f e2e/compose.yml up -d --build --wait
 #   docker compose -f e2e/compose.yml down -v
+# For a second copy next to it, set E2E_PORT and pass another project name with -p.
 name: homejuke-e2e
 
 services:
@@ -63,7 +64,11 @@ services:
       - -c
       - |
         mkdir -p /data
-        python -c 'import auth, os; auth.save_users({"tester": auth.hash_password("test-password", os.urandom(16))})'
+        python - <<END
+        import auth, os
+        account = lambda role: {"password": auth.hash_password("test-password", os.urandom(16)), "role": role}
+        auth.save_users({"tester": account("admin"), "guest": account("user")})
+        END
         exec python auth.py serve
 
   gateway:
@@ -75,7 +80,7 @@ services:
       - mympd
       - nct-proxy
     ports:
-      - "127.0.0.1:18085:8080"
+      - "127.0.0.1:${E2E_PORT:-18085}:8080"
     volumes:
       - ../gateway/conf.d:/etc/nginx/conf.d:ro
       - ../gateway/static:/srv/gateway:ro
