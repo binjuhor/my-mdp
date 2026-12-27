@@ -15,6 +15,11 @@ services:
     configs:
       - source: speakers
         target: /etc/mpd-speakers.conf
+    # myMPD never tries again if MPD isn't ready when it starts, and then ratings and play counts don't work.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "6600"]
+      interval: 2s
+      retries: 30
     networks:
       - music-net
 
@@ -22,6 +27,9 @@ services:
     build: .
     container_name: mympd
     restart: unless-stopped
+    depends_on:
+      mpd:
+        condition: service_healthy
     environment:
       - MYMPD_SSL=false
       - MYMPD_HTTP_PORT=8080
@@ -40,6 +48,21 @@ services:
         read_only: true
         bind:
           create_host_path: false
+    networks:
+      - music-net
+
+  # Player, queue and live updates. Everything else still comes from myMPD.
+  server:
+    build: ./web/server
+    container_name: homejuke-server
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      - mpd
+      - mympd
     networks:
       - music-net
 
@@ -67,6 +90,8 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - SESSION_DAYS=${SESSION_DAYS:-30}
+      # Where live updates come from.
+      - MYMPD_ADDRESS=server:8080
     volumes:
       - ./auth:/app:ro
       - ./auth-data:/data
@@ -82,7 +107,7 @@ services:
     restart: unless-stopped
     depends_on:
       - auth
-      - mympd
+      - server
     ports:
       # IPv4 only: Docker hides the addresses of IPv6 clients, and the login limit needs them.
       - "0.0.0.0:${HTTP_PORT:-8085}:8080"
