@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stands in for yt-dlp in tests: writes a tagged song with a cover, without internet.
+set -e
+for link; do :; done
+id=${link##*=}
+dir=/var/lib/mpd/music/youtube
+if [ "$id" = "unavailable" ]; then
+    echo "ERROR: [youtube] $id: Video unavailable"
+    exit 1
+fi
+tmp=$(mktemp -d)
+ffmpeg -loglevel error -f lavfi -i color=red:s=64x64:d=1 -frames:v 1 "$tmp/cover.jpg"
+ffmpeg -loglevel error -f lavfi -i sine=d=40 -metadata title="Video $id" -metadata artist="Test Channel" "$tmp/a.m4a"
+ffmpeg -loglevel error -i "$tmp/a.m4a" -i "$tmp/cover.jpg" -map 0:a -map 1:v -c copy \
+    -disposition:v:0 attached_pic "$dir/$id.m4a"

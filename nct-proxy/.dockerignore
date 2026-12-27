@@ -1,0 +1,4 @@
+# Allowlist: the token must never enter the image.
+*
+!main.py
+!requirements.txt

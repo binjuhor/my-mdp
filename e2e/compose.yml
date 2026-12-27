@@ -1,0 +1,95 @@
+# Separate copy of the stack for tests: no sound card, no real accounts or data.
+#   docker compose -f e2e/compose.yml up -d --build --wait
+#   docker compose -f e2e/compose.yml down -v
+# For a second copy next to it, set E2E_PORT and pass another project name with -p.
+name: homejuke-e2e
+
+services:
+  fixtures:
+    build: ..
+    user: root
+    entrypoint: ["sh", "/fixtures.sh"]
+    volumes:
+      - ./fixtures.sh:/fixtures.sh:ro
+      - music:/music
+      - scripts:/scripts
+      - ../mympd-scripts:/real-scripts:ro
+      - ./scripts:/test-scripts:ro
+
+  mpd:
+    image: tobi312/rpi-mpd:alpine
+    entrypoint: ["mpd", "--no-daemon", "--stderr", "/etc/mpd.conf"]
+    depends_on:
+      fixtures:
+        condition: service_completed_successfully
+    volumes:
+      - ./mpd.conf:/etc/mpd.conf:ro
+      - music:/music:ro
+
+  mympd:
+    build: ..
+    depends_on:
+      - mpd
+    environment:
+      - MYMPD_SSL=false
+      - MYMPD_HTTP_PORT=8080
+      - MPD_HOST=mpd
+      - MPD_PORT=6600
+      - MYMPD_JUKEBOX_QUEUE_LENGTH_SONG=20
+    volumes:
+      - music:/var/lib/mpd/music
+      - ./fake-yt-dlp:/usr/bin/yt-dlp:ro
+      - scripts:/var/lib/mympd/scripts
+    tmpfs:
+      - /var/lib/mympd:uid=1000,gid=1000
+      - /var/cache/mympd:uid=1000,gid=1000
+
+  nct-proxy:
+    image: python:3.11-slim
+    init: true
+    command: ["python", "/fake-nct.py"]
+    volumes:
+      - ./fake-nct.py:/fake-nct.py:ro
+      - music:/music:ro
+
+  auth:
+    image: python:3.11-slim
+    working_dir: /app
+    init: true
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+    volumes:
+      - ../auth:/app:ro
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /data
+        python - <<END
+        import auth, os
+        account = lambda role: {"password": auth.hash_password("test-password", os.urandom(16)), "role": role}
+        auth.save_users({"tester": account("admin"), "guest": account("user"), "leaver": account("user")})
+        END
+        exec python auth.py serve
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: gateway/Dockerfile
+    depends_on:
+      - auth
+      - mympd
+      - nct-proxy
+    ports:
+      - "127.0.0.1:${E2E_PORT:-18085}:8080"
+    volumes:
+      - ../gateway/conf.d:/etc/nginx/conf.d:ro
+      - ../gateway/static:/srv/gateway:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/login"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  scripts:
+  music:

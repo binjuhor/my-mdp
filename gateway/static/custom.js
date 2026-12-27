@@ -8,7 +8,7 @@
     window.fetch = async (...args) => {
         const response = await originalFetch(...args);
         if (response.status === 401 && new URL(response.url).origin === location.origin) {
-            location.assign('/login');
+            location.assign('/login?next=classic');
         }
         return response;
     };
@@ -28,7 +28,7 @@
 
     const form = document.createElement('form');
     form.method = 'post';
-    form.action = '/logout';
+    form.action = '/logout?next=classic';
     form.append(button);
 
     const divider = document.createElement('div');

@@ -1,3 +1,6 @@
+# Settings of this machine
+/.env
+
 # Runtime data: keep the folders, ignore their files
 /auth-data/**
 /mpd-data/**

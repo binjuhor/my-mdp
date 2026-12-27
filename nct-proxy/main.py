@@ -1,15 +1,22 @@
+import asyncio
+import json
 import os
 import re
 import time
 import httpx
+from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 app = FastAPI()
 
 def load_token() -> str:
-    token_path = "/app/token.txt"
-    raw = open(token_path, "r", encoding="utf-8").read() if os.path.exists(token_path) else os.getenv("X_NCT_TOKEN", "")
+    try:
+        with open(os.getenv("NCT_TOKEN_FILE", "/config/token.txt"), encoding="utf-8") as file:
+            raw = file.read()
+    except OSError as e:
+        print(f"[WARN] No NCT token: {e}. Some music may not be available.")
+        raw = ""
     return re.sub(r"\s+", "", raw).encode("ascii", errors="ignore").decode("ascii")
 
 X_NCT_TOKEN = load_token()
@@ -19,6 +26,30 @@ WEB_HEADERS = {
     "X-NCT-Token": X_NCT_TOKEN,
 }
 
+def is_nct_url(url: str) -> bool:
+    # Requests carry the NCT token, so they must never go to another site.
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and any(
+        host == domain or host.endswith("." + domain) for domain in ("nhaccuatui.com", "nct.vn")
+    )
+
+async def refuse_other_sites(request: httpx.Request) -> None:
+    if request.url.scheme != "https" or not is_nct_url(str(request.url)):
+        raise httpx.RequestError(f"Refusing to leave NCT for {request.url.host}", request=request)
+
+def nct_client() -> httpx.AsyncClient:
+    # The hook also runs for each redirect, where httpx would keep sending the token.
+    return httpx.AsyncClient(
+        headers=WEB_HEADERS, follow_redirects=True, timeout=15.0, event_hooks={"request": [refuse_other_sites]}
+    )
+
+def to_https(url: str) -> str:
+    return re.sub(r"^http:", "https:", url.strip(), flags=re.IGNORECASE)
+
 def extract_key(url: str) -> str:
     url = url.strip().rstrip("/")
     m_html = re.search(r"\.([a-zA-Z0-9]{10,15})\.html", url)
@@ -27,16 +58,47 @@ def extract_key(url: str) -> str:
     m_path = re.search(r"/(?:song|bai-hat|playlist|create)/([a-zA-Z0-9]{10,15})", url)
     return m_path.group(1) if m_path else url.split("/")[-1]
 
+INFO_CACHE_MAX = 2000
+_info_cache: dict[str, dict[str, str]] = {}
+INFO_RETRY_SECONDS = 300
+_info_missing: dict[str, float] = {}
+# A long playlist asks for many names at once. Go easy on NCT.
+_info_slots = asyncio.Semaphore(3)
+
+def parse_song_info(html: str) -> dict[str, str] | None:
+    """Read title and artist from the structured data NCT publishes for search engines."""
+    for block in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', html, re.DOTALL):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        if not isinstance(data, dict) or data.get("@type") != "MusicRecording" or not data.get("name"):
+            continue
+        artists = data.get("byArtist") or []
+        if isinstance(artists, dict):
+            artists = [artists]
+        names = [str(artist["name"]) for artist in artists if isinstance(artist, dict) and artist.get("name")]
+        return {"title": str(data["name"]), "artist": ", ".join(names)}
+    return None
+
+def remember_song_info(key: str, html: str) -> None:
+    info = parse_song_info(html)
+    if info is None:
+        return
+    if len(_info_cache) >= INFO_CACHE_MAX:
+        _info_cache.pop(next(iter(_info_cache)))
+    _info_cache[key] = info
+
 async def resolve_stream_url(song_url: str) -> str:
     key = extract_key(song_url)
     pages = [
         f"https://www.nhaccuatui.com/song/{key}",
         f"https://www.nct.vn/song/{key}",
     ]
-    if song_url.startswith("http") and "/song/" in song_url:
-        pages.insert(0, song_url)
+    if is_nct_url(song_url) and "/song/" in song_url:
+        pages.insert(0, to_https(song_url))
 
-    async with httpx.AsyncClient(headers=WEB_HEADERS, verify=False, follow_redirects=True, timeout=15.0) as client:
+    async with nct_client() as client:
         for page_url in pages:
             try:
                 resp = await client.get(page_url)
@@ -44,6 +106,7 @@ async def resolve_stream_url(song_url: str) -> str:
                     print(f"[WARN] {page_url} -> HTTP {resp.status_code}")
                     continue
                 html = resp.text
+                remember_song_info(key, html)
                 for pat in [
                     r'(https?://[^"\'\s\\]+\.flac[^"\'\s\\]*)',
                     r'(https?://[^"\'\s\\]+_hq\.mp3[^"\'\s\\]*)',
@@ -53,9 +116,9 @@ async def resolve_stream_url(song_url: str) -> str:
                     if m:
                         return m.group(1).replace("\\u002F", "/").replace("\\/", "/")
             except Exception as e:
-                print(f"[WARN] Lỗi {page_url}: {e}")
+                print(f"[WARN] {page_url}: {e}")
 
-    raise HTTPException(status_code=404, detail=f"Không tìm thấy luồng nhạc cho {key}")
+    raise HTTPException(status_code=404, detail=f"No stream found for {key}")
 
 # MPD opens a new request on every seek; caching avoids re-scraping the song page each time.
 URL_CACHE_TTL = 600
@@ -120,27 +183,52 @@ async def stream_nct(request: Request, url: str = Query(...)):
         headers={k: r.headers[k] for k in PASS_HEADERS if k in r.headers},
     )
 
+@app.get("/resolve")
+async def check_song(url: str = Query(...)):
+    """Check that a song can be streamed (404 if not), before it is added to the queue."""
+    await get_stream_url(url)
+    return {"ok": True}
+
+@app.get("/info")
+async def get_song_info(url: str = Query(...)):
+    """Title and artist of a song. MPD only learns them once the song plays."""
+    key = extract_key(url)
+    if key not in _info_cache and _info_missing.get(key, 0) < time.monotonic():
+        async with _info_slots:
+            if key not in _info_cache and _info_missing.get(key, 0) < time.monotonic():
+                try:
+                    await resolve_stream_url(url)
+                except HTTPException:
+                    pass  # A song that can't be played can still have a name.
+                if key not in _info_cache:
+                    if len(_info_missing) >= INFO_CACHE_MAX:
+                        _info_missing.clear()
+                    _info_missing[key] = time.monotonic() + INFO_RETRY_SECONDS
+    if key not in _info_cache:
+        raise HTTPException(status_code=404, detail=f"No title found for {key}")
+    return _info_cache[key]
+
 @app.get("/tracks")
 async def get_playlist_tracks(url: str = Query(...)):
     key = extract_key(url)
     song_keys = []
-    pages = [url] if url.startswith("http") else []
+    pages = [to_https(url)] if is_nct_url(url) else []
     pages.extend([
         f"https://www.nhaccuatui.com/playlist/{key}",
         f"https://www.nct.vn/playlist/{key}",
         f"https://www.nct.vn/me/create/{key}",
     ])
 
-    async with httpx.AsyncClient(headers=WEB_HEADERS, verify=False, follow_redirects=True, timeout=15.0) as client:
+    async with nct_client() as client:
         for page_url in pages:
             try:
                 resp = await client.get(page_url)
                 if resp.status_code != 200:
                     continue
                 html = resp.text
-                # 1. Ưu tiên bắt link thẻ <a href="/song/...">
+                # Prefer the links to songs on the page.
                 found = re.findall(r'/song/([a-zA-Z0-9]{12})', html)
-                # 2. Nếu là dữ liệu JSON nhúng, chỉ lấy key nằm gần trường duration (đặc trưng của bài hát)
+                # In embedded JSON, only songs have a duration next to their key.
                 if not found:
                     found = re.findall(r'"key"\s*:\s*"([a-zA-Z0-9]{12})"[^}]{0,400}"duration"', html)
                 for k in found:
@@ -149,10 +237,10 @@ async def get_playlist_tracks(url: str = Query(...)):
                 if song_keys:
                     break
             except Exception as e:
-                print(f"[WARN] Lỗi playlist {page_url}: {e}")
+                print(f"[WARN] Playlist {page_url}: {e}")
 
     if not song_keys:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy bài hát thật nào trong playlist {key}")
+        raise HTTPException(status_code=404, detail=f"No songs found in playlist {key}")
 
-    print(f"[OK] Đã lọc được {len(song_keys)} bài hát thật từ playlist {key}")
+    print(f"[OK] Found {len(song_keys)} songs in playlist {key}")
     return {"uris": [f"http://nct-proxy:5000/stream?url={sk}" for sk in song_keys]}
