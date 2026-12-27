@@ -1,7 +1,7 @@
 ---
 phase: 7
 title: "Mobile and cutover"
-status: pending
+status: completed
 priority: P2
 dependencies: [6]
 ---
@@ -14,8 +14,8 @@ Polish for phones, match the login page, then make the new UI replace the old on
 
 ## Related code files
 
-- Create: `web/public/manifest.webmanifest`, icons
-- Modify: `auth/auth.py` (login page HTML and CSS only), `gateway/conf.d/default.conf`, `README.md`
+- Create: `web/public/icons/` (icons and manifest), `gateway/trusted-proxy.sh`
+- Modify: `auth/auth.py` (login page, sessions, live connections), `gateway/conf.d/default.conf`, `README.md`
 
 ## Implementation steps
 
@@ -32,15 +32,19 @@ Polish for phones, match the login page, then make the new UI replace the old on
 7. Remove the old UI route, `custom.js` and the menu link once the user confirms nothing is missing.
 8. Update the README: architecture, everyday use, development.
 
+## Still open
+
+Step 7 (removing the old UI) and the parity table wait for the user's review.
+
 ## Success criteria
 
-- [ ] Usable at 360px and on desktop, with no horizontal scrolling
-- [ ] No serious or critical findings in an automated accessibility check
-- [ ] After logout, Back and reload do not show the player
-- [ ] A cookie copied before logout is refused afterwards, and its open WebSocket closes
-- [ ] Login, failed login and rate limiting behave as before
+- [x] Usable at 360px and on desktop, with no horizontal scrolling
+- [x] No serious or critical findings in an automated accessibility check
+- [x] After logout, Back and reload do not show the player
+- [x] A cookie copied before logout is refused afterwards, and its open WebSocket closes
+- [x] Login, failed login and rate limiting behave as before
 - [ ] Every row of the parity table works in the new UI, or the user has agreed to drop it
-- [ ] The fallback works until it is removed
+- [x] The fallback works until it is removed
 
 ## Risks
 

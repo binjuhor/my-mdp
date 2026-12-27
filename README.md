@@ -76,7 +76,7 @@ docker compose restart mympd
 
 ### 8. Check it works
 
-1. Open `http://<server-ip>:8085` and log in. HomeJuke is at `http://<server-ip>:8085/app/`.
+1. Open `http://<server-ip>:8085` and log in.
 2. Paste a YouTube link in HomeJuke and select **Play now**. You should hear it on the speakers.
 3. Do the same with an NCT song or playlist link.
 
@@ -104,6 +104,8 @@ sudo cat mympd-data/scripts/PlayNCT.lua > mympd-scripts/PlayNCT.lua
 ```
 
 ## HomeJuke
+
+The menu links to classic myMPD, which stays available at `/?classic=1` for now.
 
 On a phone, use **Add to Home screen** in the browser's menu to open HomeJuke like an app. Most browsers offer a real installation only over HTTPS. The menu also lists the keyboard shortcuts, and can turn them off.
 

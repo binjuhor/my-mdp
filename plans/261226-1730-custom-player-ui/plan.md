@@ -19,13 +19,14 @@ tags:
 
 ## Overview
 
-Build our own app that **replaces the myMPD UI** and keeps the features its users know, including scripts, then extends them. It is a React + TypeScript + Tailwind app in `web/`, served at `/app/` behind the existing login. myMPD stays as an invisible engine: it provides the API and runs the Lua scripts. The old UI stays at `/` only until the new one covers the same features. The project will later be released as open source for people running a home music box.
+Build our own app that **replaces the myMPD UI** and keeps the features its users know, including scripts, then extends them. It is a React + TypeScript + Tailwind app in `web/`, served at `/app/` behind the existing login. myMPD stays as an invisible engine: it provides the API and runs the Lua scripts. The old UI stays at `/?classic=1` until the user confirms that nothing is missing. The project will later be released as open source for people running a home music box.
 
 ```
 Browser -> gateway (nginx + auth)
              |- /app/                      new UI (static files in the gateway image)
              |- /api/ /ws/ /albumart ...   myMPD 27.0.0 -> MPD
-             `- /                          old myMPD UI (until cutover)
+             |- /                          redirects to /app/
+             `- /?classic=1                old myMPD UI, for now
 ```
 
 ## Phases
@@ -38,7 +39,7 @@ Browser -> gateway (nginx + auth)
 | 4 | [Library](./phase-04-library.md) | Completed |
 | 5 | [Scripts and home](./phase-05-scripts-and-home.md) | Completed |
 | 6 | [Feature parity](./phase-06-feature-parity.md) | Completed |
-| 7 | [Mobile and cutover](./phase-07-mobile-and-cutover.md) | Pending |
+| 7 | [Mobile and cutover](./phase-07-mobile-and-cutover.md) | Completed, old UI kept until the user's review |
 | 8 | [Open-source release](./phase-08-open-source-release.md) | Pending |
 
 Each phase depends on the one before it and is usable on its own.
@@ -107,9 +108,9 @@ Based on the API methods used by the myMPD 27.0.0 UI.
 
 - [ ] Everyday use (play, seek, volume, queue, add link, search, playlists) needs only the new UI
 - [ ] Changes from another device appear within 1 second, without a reload
-- [ ] Nothing under `/app/` is served without a session
+- [x] Nothing under `/app/` is served without a session, except the icons and the manifest
 - [ ] Login and logout work over LAN HTTP and through an HTTPS proxy
-- [ ] Usable on a 360px-wide phone and by keyboard
+- [x] Usable on a 360px-wide phone and by keyboard
 - [ ] Existing scripts run unchanged, with their arguments, dialogs, triggers and timers
 - [ ] Every row of the parity table is done, or dropped with the user's agreement
 
