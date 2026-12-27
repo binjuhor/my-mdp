@@ -25,11 +25,16 @@ services:
     volumes:
       - ./mpd.conf:/etc/mpd.conf:ro
       - music:/music:ro
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "6600"]
+      interval: 2s
+      retries: 30
 
   mympd:
     build: ..
     depends_on:
-      - mpd
+      mpd:
+        condition: service_healthy
     environment:
       - MYMPD_SSL=false
       - MYMPD_HTTP_PORT=8080
@@ -43,6 +48,13 @@ services:
     tmpfs:
       - /var/lib/mympd:uid=1000,gid=1000
       - /var/cache/mympd:uid=1000,gid=1000
+
+  server:
+    build: ../web/server
+    init: true
+    depends_on:
+      - mpd
+      - mympd
 
   nct-proxy:
     image: python:3.11-slim
@@ -58,6 +70,7 @@ services:
     init: true
     environment:
       - PYTHONDONTWRITEBYTECODE=1
+      - MYMPD_ADDRESS=server:8080
     volumes:
       - ../auth:/app:ro
     command:
@@ -78,7 +91,7 @@ services:
       dockerfile: gateway/Dockerfile
     depends_on:
       - auth
-      - mympd
+      - server
       - nct-proxy
     ports:
       - "127.0.0.1:${E2E_PORT:-18085}:8080"

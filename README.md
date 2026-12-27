@@ -7,6 +7,7 @@ Homelab music player: MPD plays through the host's sound card, and is controlled
 | `mpd` | Plays audio through ALSA (`/dev/snd`) | internal `6600` |
 | `gateway` | nginx; serves HomeJuke and blocks every request without a login session | `8085` on the host |
 | `auth` | Login page, user accounts and live updates | internal `5001` |
+| `server` | HomeJuke's own server: player, queue and live updates. Passes the rest on to myMPD | internal `8080` |
 | `mympd` | API, script engine and classic web UI, with `yt-dlp` and `ffmpeg` added | internal `8080` |
 | `nct-proxy` | Optional; turns NCT links into audio streams | internal `5000` |
 
