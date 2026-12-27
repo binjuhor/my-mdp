@@ -79,6 +79,8 @@ background:var(--accent);border:0;border-radius:99rem;cursor:pointer}
 button:hover{filter:brightness(1.1)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .error{margin:0 0 1rem;color:var(--accent)}
+.setup{margin:0 0 1rem;font-size:.875rem}
+code{overflow-wrap:anywhere;font-size:.8125rem}
 </style>
 </head>
 <body>
@@ -86,7 +88,7 @@ button:hover{filter:brightness(1.1)}
 <form method="post" action="/login{next}">
 <img src="/app/icons/icon.svg" alt="">
 <h1>Log in to HomeJuke</h1>
-{error}
+{error}{setup}
 <label>Username
 <input name="username" value="{username}" autocomplete="username" autocapitalize="none" required autofocus>
 </label>
@@ -99,6 +101,11 @@ button:hover{filter:brightness(1.1)}
 </body>
 </html>
 """
+
+
+# Creating the first account needs access to the server. Otherwise the first visitor could take over.
+SETUP = """<p class="setup">There are no accounts yet. Create yours on the server, in the folder of this project:<br>
+<code>docker compose exec auth python auth.py add yourname</code></p>"""
 
 
 def load_users() -> dict:
@@ -263,6 +270,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def same_origin(self) -> bool:
+        """Cookies ignore ports, so pages of other services on this server could send requests too."""
+        origin = self.headers.get("Origin")
+        if origin is None or urlsplit(origin).netloc.lower() == self.headers.get("Host", "").lower():
+            return True
+        self.log_message("Refused %s from another site. An HTTPS proxy has to pass on the Host header.", self.path)
+        return False
+
     def token(self) -> str:
         try:
             morsel = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
@@ -285,7 +300,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def login_page(self, status: int = 200, error: str = "", username: str = "") -> None:
         message = f'<p class="error" role="alert">{html.escape(error)}</p>' if error else ""
-        page = PAGE.replace("{next}", self.next_query()).replace("{error}", message).replace("{username}", html.escape(username))
+        page = PAGE.replace("{next}", self.next_query()).replace("{setup}", "" if load_users() else SETUP)
+        page = page.replace("{error}", message).replace("{username}", html.escape(username))
         self.reply(status, page)
 
     def cookie(self, value: str, max_age: int) -> str:
@@ -313,6 +329,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlsplit(self.path).path
         if path == "/logout":
+            if not self.same_origin():
+                self.reply(403)
+                return
             if session := self.session():
                 if parse_qs(urlsplit(self.path).query).get("all"):
                     self.sessions.ended.end_all(session.username)
@@ -349,6 +368,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.sessions.check(token):
             self.reply(401)
             return
+        if not self.same_origin():
+            self.reply(403)
+            return
+        has_body = self.headers.get("Content-Length", "0") != "0" or "Transfer-Encoding" in self.headers
+        if has_body or self.headers.get("Upgrade", "").lower() != "websocket":
+            self.reply(400)
+            return
         try:
             upstream = socket.create_connection((MYMPD_HOST, int(MYMPD_PORT)), timeout=self.timeout)
         except OSError:
@@ -367,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
         other = {self.connection: upstream, upstream: self.connection}
         next_check = time.monotonic() + SESSION_CHECK_SECONDS
         while True:
-            for source in select.select(list(other), [], [], SESSION_CHECK_SECONDS)[0]:
+            for source in select.select(list(other), [], [], max(0, next_check - time.monotonic()))[0]:
                 data = source.recv(65536)
                 if not data:
                     return
