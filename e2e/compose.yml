@@ -68,7 +68,7 @@ services:
         python - <<END
         import auth, os
         account = lambda role: {"password": auth.hash_password("test-password", os.urandom(16)), "role": role}
-        auth.save_users({"tester": account("admin"), "guest": account("user")})
+        auth.save_users({"tester": account("admin"), "guest": account("user"), "leaver": account("user")})
         END
         exec python auth.py serve
 

@@ -1,13 +1,13 @@
 # my-mdp
 
-Homelab music player: MPD plays through the host's sound card, and is controlled from the browser with myMPD or HomeJuke, our own player UI (in development). Can also play YouTube and NhacCuaTui (NCT) links. Users must log in.
+Homelab music player: MPD plays through the host's sound card, and is controlled from the browser with HomeJuke. [myMPD](https://github.com/jcorporation/myMPD) does the work behind it. Can also play YouTube and NhacCuaTui (NCT) links. Users must log in.
 
 | Service | Purpose | Port |
 |---|---|---|
 | `mpd` | Plays audio through ALSA (`/dev/snd`) | internal `6600` |
 | `gateway` | nginx; serves HomeJuke and blocks every request without a login session | `8085` on the host |
-| `auth` | Login page and user accounts | internal `5001` |
-| `mympd` | Classic web UI, API and script engine, with `yt-dlp` and `ffmpeg` added | internal `8080` |
+| `auth` | Login page, user accounts and live updates | internal `5001` |
+| `mympd` | API, script engine and classic web UI, with `yt-dlp` and `ffmpeg` added | internal `8080` |
 | `nct-proxy` | Resolves NCT links to audio streams | internal `5000` |
 
 ## Install
@@ -80,11 +80,11 @@ docker compose restart mympd
 2. Paste a YouTube link in HomeJuke and select **Play now**. You should hear it on the speakers.
 3. Do the same with an NCT song or playlist link.
 
-In classic myMPD, run the `PlayYouTube` and `PlayNCT` scripts instead. HomeJuke uses the same scripts, so it needs step 7 too.
+HomeJuke uses the `PlayYouTube` and `PlayNCT` scripts for this, so it needs step 7.
 
 ## Everyday use
 
-- **Local music:** copy files into `music/`, then update the database in myMPD.
+- **Local music:** copy files into `music/`, then select **Settings > Library > Look for new music**.
 - **YouTube:** single videos are downloaded to `music/youtube/` with their title, artist and cover, and kept there. Delete old files to free up space.
 - **NCT:** streams without saving. It accepts song, `/playlist/` and `/me/create/` links.
 
@@ -104,6 +104,8 @@ sudo cat mympd-data/scripts/PlayNCT.lua > mympd-scripts/PlayNCT.lua
 ```
 
 ## HomeJuke
+
+On a phone, use **Add to Home screen** in the browser's menu to open HomeJuke like an app. Most browsers offer a real installation only over HTTPS. The menu also lists the keyboard shortcuts, and can turn them off.
 
 The app is a separate repository, included as the submodule `web/`. After pulling this repository:
 
@@ -146,7 +148,7 @@ docker compose exec auth python auth.py role <username> admin   # or: user
 docker compose exec auth python auth.py remove <username>
 ```
 
-Changes apply immediately. Changing a password or removing a user also ends their sessions. Sessions last 30 days (`SESSION_DAYS` in `compose.yml`). **Log out** is at the bottom of the myMPD menu.
+Changes apply immediately. Changing a password or removing a user also ends their sessions. Sessions last 30 days (`SESSION_DAYS` in `compose.yml`). **Log out** ends the session on the server too, and closes its live connection within seconds. **Log out on all devices** ends all your sessions.
 
 | Role | Can do |
 |---|---|
@@ -189,5 +191,6 @@ Then do steps 2, 3 and 6. The token, users and scripts are in the backup, so ski
 ## Security
 
 - Only make people admins if you trust them with the server: scripts run commands inside the `mympd` container.
-- Use HTTPS for access from outside the local network. Point the HTTPS proxy at port `8085`, and have it set `X-Real-IP` and `X-Forwarded-Proto`. Plain `http://<server-ip>:8085` sends passwords unencrypted.
+- Use HTTPS for access from outside the local network. Point the HTTPS proxy at port `8085`, and have it set `X-Real-IP` and `X-Forwarded-Proto` and send the `Strict-Transport-Security` header. Plain `http://<server-ip>:8085` sends passwords unencrypted.
+- The gateway limits login attempts per client address. It believes `X-Real-IP` only from the Docker host itself. For a proxy in another container, or on another machine, set `TRUSTED_PROXIES` to its address on the `gateway` service in `compose.yml`. Otherwise everyone behind the proxy shares one limit.
 - Do not publish the ports of `mympd`, `mpd` or `nct-proxy`. They have no login of their own.

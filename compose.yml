@@ -75,7 +75,8 @@ services:
       - auth
       - mympd
     ports:
-      - "8085:8080"
+      # IPv4 only: Docker hides the addresses of IPv6 clients, and the login limit needs them.
+      - "0.0.0.0:8085:8080"
     volumes:
       - ./gateway/conf.d:/etc/nginx/conf.d:ro
       - ./gateway/static:/srv/gateway:ro

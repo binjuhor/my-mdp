@@ -12,3 +12,4 @@ COPY --from=ui /ui/dist /srv/homejuke/app
 # Must come before everything else in the main configuration.
 RUN sed -i '1i load_module modules/ngx_http_js_module.so;' /etc/nginx/nginx.conf
 COPY gateway/api-guard.js /etc/nginx/njs/api-guard.js
+COPY --chmod=755 gateway/trusted-proxy.sh /docker-entrypoint.d/05-trusted-proxy.sh
